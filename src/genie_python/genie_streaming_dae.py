@@ -251,9 +251,10 @@ class StreamingDae:
 
         run_number = self.get_run_number()
         if not quiet:
-            # No similation mode PV
+            if self.get_simulation_mode():
+                self.simulation_mode_warning()
             if self.get_timing_source() == TimingSource.INTERNAL_TEST_CLOCK:
-                self._test_clock_warning()
+                self.test_clock_warning()
             print("** Beginning Run {} at {}".format(run_number, strftime("%H:%M:%S %d/%m/%y ")))
             # Do not fail begin() if we are unable to print RB/user details.
             try:
@@ -1010,12 +1011,6 @@ class StreamingDae:
     # responsibility of event_udp_to_kafka.
     # ------------------------------------------------------------------
 
-    def get_detector_mapping(self) -> str:
-        _unavailable(_UDP_TO_KAFKA, "get_detector_mapping")
-
-    def set_detector_mapping(self, path: str) -> None:
-        _unavailable(_UDP_TO_KAFKA, "set_detector_mapping")
-
     def change_tables(
         self, wiring: str | None = None, detector: str | None = None, spectra: str | None = None
     ) -> None:
@@ -1046,15 +1041,6 @@ class StreamingDae:
     # Replaces the legacy time channel boundaries. Binning is now a
     # diagnostics concern rather than a hardware histogramming one.
     # ------------------------------------------------------------------
-
-    def get_diagnostic_binning(self, regime: int = 1) -> BinningSpec:
-        _unavailable(_DIAGNOSTICS, "get_diagnostic_binning")
-
-    def set_diagnostic_binning(self, spec: BinningSpec, regime: int = 1) -> None:
-        _unavailable(_DIAGNOSTICS, "set_diagnostic_binning")
-
-    def reset_diagnostics(self) -> None:
-        _unavailable(_DIAGNOSTICS, "reset_diagnostics")
 
     def change_tcb(
         self,
@@ -1184,32 +1170,6 @@ class StreamingDae:
         return data
 
     # ------------------------------------------------------------------
-    # kafka topology and stream health
-    # ------------------------------------------------------------------
-
-    def get_broker_address(self) -> str:
-        _unavailable("a broker address PV or local configuration", "get_broker_address")
-
-    def get_topics(self) -> Mapping[str, str]:
-        _unavailable("a topic configuration PV or local configuration", "get_topics")
-
-    def get_component_health(self) -> Mapping[str, ComponentHealth]:
-        _unavailable("per-component status PVs", "get_component_health")
-
-    # ------------------------------------------------------------------
-    # filewriter
-    # ------------------------------------------------------------------
-
-    def get_filewriter_state(self) -> FileWriterState:
-        _unavailable(_FILEWRITER, "get_filewriter_state")
-
-    def get_output_file_path(self) -> str | None:
-        _unavailable(_FILEWRITER, "get_output_file_path")
-
-    def wait_for_file_written(self, timeout: float | None = None) -> str:
-        _unavailable(_FILEWRITER, "wait_for_file_written")
-
-    # ------------------------------------------------------------------
     # simulation mode
     # ------------------------------------------------------------------
 
@@ -1327,13 +1287,22 @@ class StreamingDae:
         index = names.index(PAUSE_VETO_NAME)
         return index < len(levels) and levels[index] != VetoLevel.DISABLED
 
-    def _test_clock_warning(self) -> None:
+    def test_clock_warning(self) -> None:
         """
         Warn the user they are using the test clock.
         """
         print("\n========= RUNNING AGAINST DAE TEST CLOCK =========\n")
         print("Timing source can be changed using:               \n")
         print("         >>>change_sync(source)                   \n")
+        print("==================================================\n")
+
+    def simulation_mode_warning(self) -> None:
+        """
+        Warn user they are in simulation mode.
+        """
+        print("\n=========== RUNNING IN SIMULATION MODE ===========\n")
+        print("Simulation mode can be stopped using:               \n")
+        print("         >>>set_dae_simulation_mode(False)          \n")
         print("==================================================\n")
 
     def _prefix_pv_name(self, name: str) -> str:
