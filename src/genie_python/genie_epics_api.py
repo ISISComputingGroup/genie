@@ -9,18 +9,19 @@ from collections import OrderedDict
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from genie_p4p_wrapper import P4PWrapper
+
 from genie_python.block_names import BlockNames, BlockNamesManager
 from genie_python.channel_access_exceptions import UnableToConnectToPVException
+from genie_python.genie_base_dae import BaseDae
 from genie_python.genie_blockserver import BlockServer
 from genie_python.genie_cachannel_wrapper import CaChannelWrapper
-from genie_p4p_wrapper import P4PWrapper
-from genie_python.genie_base_dae import BaseDae
 from genie_python.genie_dae import Dae
-from genie_python.genie_streaming_dae import StreamingDae
 from genie_python.genie_experimental_data import GetExperimentData
 from genie_python.genie_logging import GenieLogger
 from genie_python.genie_logging import filter as logging_filter
 from genie_python.genie_pre_post_cmd_manager import PrePostCmdManager
+from genie_python.genie_streaming_dae import StreamingDae
 from genie_python.genie_wait_for_move import WaitForMoveController
 from genie_python.genie_waitfor import WaitForController
 from genie_python.utilities import (
@@ -55,7 +56,7 @@ class API:
         pv_prefix: str,
         globs: dict[str, Any],
         environment_details: EnvironmentDetails | None = None,
-        wrapper: typing.Type[P4PWrapper, CaChannelWrapper] = CaChannelWrapper,
+        wrapper: type[P4PWrapper, CaChannelWrapper] = CaChannelWrapper,
         dae: type[Dae] | type[StreamingDae] = Dae,
     ) -> None:
         """

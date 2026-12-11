@@ -19,7 +19,6 @@ Abstracting out the SQL connection.
 
 from abc import abstractmethod
 from collections.abc import Generator, Iterable
-from typing import TypeAlias
 
 import mysql.connector
 from mysql.connector.abstracts import MySQLCursorAbstract
@@ -27,7 +26,7 @@ from mysql.connector.connection import MySQLConnection
 from mysql.connector.pooling import PooledMySQLConnection
 from mysql.connector.types import ParamsSequenceOrDictType, RowType
 
-MySQLConnectionAbstract: TypeAlias = MySQLConnection | PooledMySQLConnection
+type MySQLConnectionAbstract = MySQLConnection | PooledMySQLConnection
 
 
 class DatabaseError(IOError):

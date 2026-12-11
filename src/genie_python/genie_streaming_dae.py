@@ -562,7 +562,7 @@ class StreamingDae(BaseDae):
         output: int | None = None,
         label: str | None = None,
     ) -> None:
-        _unavailable("a hardware period table PV", "configure_hard_periods") # spin out
+        _unavailable("a hardware period table PV", "configure_hard_periods")  # spin out
 
     def configure_internal_periods(
         self,
