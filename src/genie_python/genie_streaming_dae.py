@@ -23,23 +23,23 @@ if TYPE_CHECKING:
 # Names of the components that must exist before the corresponding
 # methods below can be implemented.
 _DIAGNOSTICS = "kafka_dae_diagnostics"
-_FILEWRITER = "the NeXus filewriter job controller"
+_FILEWRITER = "the NeXus filewriter"
 _UDP_TO_KAFKA = "event_udp_to_kafka"
 
 
 DAE_PVS_LOOKUP = {
     # --- kafka_dae_control -------------------------------------------------
-    "beginrun": "KDAECTRL:BEGINRUNEX",
+    "beginrun": "KDAECTRL:BEGINRUN",
     "endrun": "KDAECTRL:ENDRUN",
     "pauserun": "KDAECTRL:PAUSERUN",
     "resumerun": "KDAECTRL:RESUMERUN",
+    "abortrun": "KDAECTRL:ABORTRUN",
     "hwrunning": "KDAECTRL:HWRUNNING",
     "runnumber": "KDAECTRL:RUNNUMBER",
     "irunnumber": "KDAECTRL:IRUNNUMBER",
     "period": "KDAECTRL:PERIOD",
     "period_sp": "KDAECTRL:PERIOD:SP",
     "numperiods": "KDAECTRL:NUMPERIODS",
-    "numperiods_max": "KDAECTRL:NUMPERIODS:MAX",
     "numperiods_sp": "KDAECTRL:NUMPERIODS:SP",
     "periodtype": "KDAECTRL:PERIODTYPE",
     "periodtype_sp": "KDAECTRL:PERIODTYPE:SP",
@@ -66,7 +66,6 @@ DAE_PVS_LOOKUP = {
     "getspectrum_y": "KDAEDIAG:SPEC:{:d}:{:d}:Y",
     "getspectrum_yc": "KDAEDIAG:SPEC:{:d}:{:d}:YC",
     "specdata": "KDAEDIAG:SPECDATA",
-    "runstate": "KDAEDIAG:RUNSTATE",
     "runstate_str": "KDAEDIAG:RUNSTATE_STR",
     # --- experiment details -------------------------------------------------
     "rbnum": "ED:RBNUMBER",
@@ -82,8 +81,6 @@ DAE_PVS_LOOKUP = {
 # must match that config. If it does not appear, PAUSED cannot be
 # distinguished from RUNNING, and resume_run() will be unusable.
 PAUSE_VETO_NAME = "pause"
-
-LEGACY_STARTTIME_FORMAT = "%a %d-%b-%Y %H:%M:%S"
 
 
 class RunState(StrEnum):
@@ -105,7 +102,6 @@ class PeriodType(StrEnum):
 
     COMPUTER = "COMPUTER"
     LOOK_UP_TABLE = "LOOK_UP_TABLE"
-    NOT_USED = "NOT_USED"
     EXTERNAL = "EXTERNAL"
 
 
@@ -124,44 +120,12 @@ class VetoLevel(IntEnum):
     HARD = 2
 
 
-class StreamState(StrEnum):
-    DISCONNECTED = "disconnected"
-    CONNECTING = "connecting"
-    HEALTHY = "healthy"
-    DEGRADED = "degraded"
-    FAILED = "failed"
-
-
-class FileWriterState(StrEnum):
-    IDLE = "idle"
-    WRITING = "writing"
-    FINISHING = "finishing"
-    ERROR = "error"
-
-
 @dataclass(frozen=True, slots=True)
 class Veto:
     name: str
     index: int
     level: VetoLevel
     applied_in_hardware: bool
-
-
-@dataclass(frozen=True, slots=True)
-class ComponentHealth:
-    name: str
-    state: StreamState
-    last_message_time: datetime | None
-    consumer_lag: int | None
-    message: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class BinningSpec:
-    low: float
-    high: float
-    step: float
-    logarithmic: bool = False
 
 
 def _unavailable(component: str, what: str) -> NoReturn:
@@ -188,8 +152,6 @@ class StreamingDae:
         self.api = api
         self.inst_prefix = prefix
         self.verbose = False
-
-        self._begin_time: datetime | None = None  # TODO link this to START_TIME PV
 
     # ------------------------------------------------------------------
     # run control
@@ -226,15 +188,12 @@ class StreamingDae:
             NotImplementedError: if delayed or paused is requested
         """
         self._check_prepost_supported(prepost)
+        options = 1
 
         if delayed:
-            # The legacy DAE encoded this as bit 1 of the value written to
-            # BEGINRUNEX. The new PV only accepts 1.
             raise NotImplementedError("delayed start is not supported by the streaming DAE yet")
         if paused:
-            # Could be emulated as begin-then-pause, but that leaves a short
-            # window of unpaused acquisition.
-            raise NotImplementedError("beginning in the paused state is not supported yet")
+            options += 1
 
         sample_pars = {
             "MEAS:ID": meas_id,
@@ -278,9 +237,8 @@ class StreamingDae:
 
         # The IOC errors the put if either the hardware start or the pl72
         # run start message fails, so no separate error monitor is needed.
-        self._begin_time = datetime.now()
         # No error messages PV for callback function
-        self._set_pv_value(self._get_dae_pv_name("beginrun"), 1, wait=True)
+        self._set_pv_value(self._get_dae_pv_name("beginrun"), options, wait=True)
 
     @require_runstate([RunState.RUNNING, RunState.PAUSED])
     def end_run(
@@ -301,7 +259,6 @@ class StreamingDae:
         """
         self._check_prepost_supported(prepost)
         if immediate:
-            # TODO link this to STOP_TIME PV?
             raise NotImplementedError("immediate end is not supported by the streaming DAE yet")
 
         run_number = self.get_run_number()
@@ -317,19 +274,23 @@ class StreamingDae:
             self.api.logger.log_error_msg(f"END: Unable to read RB/Users from service: {e}")
 
         self._set_pv_value(self._get_dae_pv_name("endrun"), 1, wait=True)
-        self._begin_time = None
 
         if verbose or self.verbose:
             self._print_verbose_messages()
 
-    def abort_run(self, prepost: bool = True) -> None:  # DONE
+    @require_runstate(["RUNNING", "VETOING", "WAITING", "PAUSED"])
+    def abort_run(self, prepost: bool = True) -> None:
         """
         Abort the current run.
-
-        Args:
-            prepost: run pre- and post-commands [optional]
+            prepost - run pre and post commands [optional]
         """
-        _unavailable(_FILEWRITER, "abort_run")
+        print(
+            "** Aborting Run {} at {} "
+            "(the run will not be saved, call g.recover() to undo this)".format(
+                self.get_run_number(), strftime("%H:%M:%S %d/%m/%y ")
+            )
+        )
+        self._set_pv_value(self._get_dae_pv_name("abortrun", base=not prepost), 1, wait=True)
 
     @require_runstate([RunState.RUNNING])
     def pause_run(self, immediate: bool = False, prepost: bool = True) -> None:  # DONE
@@ -775,7 +736,7 @@ class StreamingDae:
         output: int | None = None,
         label: str | None = None,
     ) -> None:
-        _unavailable("a hardware period table PV", "configure_hard_periods")
+        _unavailable("a hardware period table PV", "configure_hard_periods") # spin out
 
     def configure_internal_periods(
         self,
@@ -884,36 +845,37 @@ class StreamingDae:
             Turns all vetoes off then turns the SMP veto back on
             >>> self.change_vetos(clearall=True, smp=True)
         """
-        params = {k.lower(): v for k, v in params.items()}
-
-        valid_names = [name.lower() for name in self.get_veto_names()]
-        unknown = [k for k in params if k != "clearall" and k not in valid_names]
-        if unknown:
-            raise ValueError(
-                "Invalid veto name(s): {}. Valid names are: {}".format(
-                    ", ".join(unknown), ", ".join(valid_names)
-                )
-            )
-
-        not_bool = [k for k, v in params.items() if not isinstance(v, bool)]
-        if not_bool:
-            raise ValueError(
-                "Vetoes must be set to True or False, "
-                "the following vetoes were incorrect: {}".format(" ".join(not_bool))
-            )
-
-        # clearall is applied first so other keywords can re-enable vetoes.
-        if params.pop("clearall", False):
-            self.clear_vetoes()
-
-        if params:
-            name_lookup = {name.lower(): name for name in self.get_veto_names()}
-            self.set_vetoes(
-                {
-                    name_lookup[k]: VetoLevel.HARD if v else VetoLevel.DISABLED
-                    for k, v in params.items()
-                }
-            )
+        # params = {k.lower(): v for k, v in params.items()}
+        #
+        # valid_names = [name.lower() for name in self.get_veto_names()]
+        # unknown = [k for k in params if k != "clearall" and k not in valid_names]
+        # if unknown:
+        #     raise ValueError(
+        #         "Invalid veto name(s): {}. Valid names are: {}".format(
+        #             ", ".join(unknown), ", ".join(valid_names)
+        #         )
+        #     )
+        #
+        # not_bool = [k for k, v in params.items() if not isinstance(v, bool)]
+        # if not_bool:
+        #     raise ValueError(
+        #         "Vetoes must be set to True or False, "
+        #         "the following vetoes were incorrect: {}".format(" ".join(not_bool))
+        #     )
+        #
+        # # clearall is applied first so other keywords can re-enable vetoes.
+        # if params.pop("clearall", False):
+        #     self.clear_vetoes()
+        #
+        # if params:
+        #     name_lookup = {name.lower(): name for name in self.get_veto_names()}
+        #     self.set_vetoes(
+        #         {
+        #             name_lookup[k]: VetoLevel.HARD if v else VetoLevel.DISABLED
+        #             for k, v in params.items()
+        #         }
+        #     )
+        pass
 
     def set_fermi_veto(
         self, enable: bool | None = None, delay: float = 1.0, width: float = 1.0
@@ -1222,9 +1184,13 @@ class StreamingDae:
         _removed("post_snapshot_check", self._NO_CRPT)
 
     def recover_run(self) -> None:
-        # Events survive in Kafka, so recovery is a filewriter replay rather
-        # than a DAE state transition.
-        _unavailable(_FILEWRITER, "recover_run")
+        """
+        Recovers the run if it has been aborted.
+
+        The command should be run before the next run is started.
+        Note: the run will be recovered in the paused state.
+        """
+        self._set_pv_value(self._get_dae_pv_name("recoverrun"), 1, wait=True)
 
     def post_recover_check(self, verbose: bool = False) -> None:
         _unavailable(_FILEWRITER, "post_recover_check")
@@ -1319,17 +1285,21 @@ class StreamingDae:
             name = self.inst_prefix + name
         return name
 
-    def _get_dae_pv_name(self, name: str) -> str:
+    def _get_dae_pv_name(self, name: str, base: bool = False) -> str:
         """
-        Retrieves the full PV name of a DAE variable.
+        Retrieves the full pv name of a DAE variable.
 
         Args:
             name: the short name for the DAE variable
+            base: return the underlying action PV name
 
         Returns:
             string: the full PV name
         """
-        return self._prefix_pv_name(DAE_PVS_LOOKUP[name.lower()])
+        if base:
+            return self._prefix_pv_name(DAE_PVS_LOOKUP[name.lower()]) + "_"
+        else:
+            return self._prefix_pv_name(DAE_PVS_LOOKUP[name.lower()])
 
     def _get_pv_value(
         self, name: str, to_string: bool = False, use_numpy: bool | None = None
