@@ -922,7 +922,7 @@ class API(BaseAPI):
         self.run_number = "123456"
         self.waitfor = Waitfor()
         self.wait_for_move = WaitForMoveController()
-        self.dae = Dae(self)
+        self.dae: BaseDae = Dae(self)
         self.beamline_pars = {}
         self.sample_pars = {}
         self.strict_block = strict_block
@@ -1133,3 +1133,9 @@ class API(BaseAPI):
 
     def get_instrument_full_name(self) -> str:
         return socket.gethostname()
+
+    def set_dae_interface(self, dae_tp: type[BaseDae]) -> None:
+        self.dae = dae_tp(self, self.inst_prefix or "")
+
+    def get_dae_interface(self) -> type[BaseDae]:
+        return type(self.dae)

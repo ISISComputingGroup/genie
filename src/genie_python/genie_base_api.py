@@ -9,6 +9,7 @@ if TYPE_CHECKING:
         _GetbeamlineparsReturn,
         _GetSampleParsReturn,
     )
+    from genie_python.genie_base_dae import BaseDae
     from genie_python.genie_logging import GenieLogger
 
 
@@ -357,3 +358,9 @@ class BaseAPI(metaclass=ABCMeta):
                 highlimit - run control high limit set
                 alarm - the alarm status of the block
         """
+
+    @abstractmethod
+    def set_dae_interface(self, dae_tp: "type[BaseDae]") -> None: ...
+
+    @abstractmethod
+    def get_dae_interface(self) -> "type[BaseDae]": ...
