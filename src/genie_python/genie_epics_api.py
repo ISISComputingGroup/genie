@@ -55,7 +55,7 @@ class API(BaseAPI):
         pv_prefix: str,
         globs: dict[str, Any],
         environment_details: EnvironmentDetails | None = None,
-        wrapper: type[P4PWrapper, CaChannelWrapper] = CaChannelWrapper,
+        wrapper: type[P4PWrapper] | type[CaChannelWrapper] | None = None,
         dae: type[BaseDae] = Dae,
     ) -> None:
         """
@@ -82,7 +82,7 @@ class API(BaseAPI):
         self.logger = GenieLogger()
         self._sample_par_names_cache = None
         self._beamline_par_names_cache = None
-        self.wrapper = wrapper
+        self._wrapper = wrapper
 
         if environment_details is None:
             self._environment_details = EnvironmentDetails()
@@ -103,6 +103,10 @@ class API(BaseAPI):
             hcom.eltc(ctypes.c_int(0))
         except Exception as e:
             print(f"Unable to disable CA console errors from {comdll}: {e}")
+
+    @property
+    def wrapper(self) -> type[P4PWrapper] | type[CaChannelWrapper]:
+        return self._wrapper or CaChannelWrapper
 
     def get_instrument(self) -> str:
         return self.instrument_name
