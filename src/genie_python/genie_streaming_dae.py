@@ -736,7 +736,7 @@ class StreamingDae:
         output: int | None = None,
         label: str | None = None,
     ) -> None:
-        _unavailable("a hardware period table PV", "configure_hard_periods") # spin out
+        _unavailable("a hardware period table PV", "configure_hard_periods")  # spin out
 
     def configure_internal_periods(
         self,
@@ -875,7 +875,6 @@ class StreamingDae:
         #             for k, v in params.items()
         #         }
         #     )
-        pass
 
     def set_fermi_veto(
         self, enable: bool | None = None, delay: float = 1.0, width: float = 1.0
