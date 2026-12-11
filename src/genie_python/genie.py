@@ -2620,7 +2620,7 @@ def set_dae_interface_plain() -> None:
 
 @usercommand
 @log_command_and_handle_exception
-def set_dae_interface_steaming() -> None:
+def set_dae_interface_streaming() -> None:
     """Set the dae interface to streaming."""
     _genie_api.set_dae_interface(StreamingDae)
 
