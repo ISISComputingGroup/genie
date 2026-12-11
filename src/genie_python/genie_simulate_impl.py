@@ -941,7 +941,6 @@ class API(BaseAPI):
         return self.inst_prefix
 
     def prefix_pv_name(self, name: str) -> str:
-        """Adds the instrument prefix to the specified PV"""
         if self.inst_prefix is not None and not name.startswith(self.inst_prefix):
             if not self.inst_prefix.endswith(":"):
                 name = ":" + name
