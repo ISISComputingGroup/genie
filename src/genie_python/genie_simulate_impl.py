@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import numpy.typing as npt
 
+from genie_python.genie_base_dae import BaseDae
 from genie_python.genie_logging import GenieLogger
 from genie_python.genie_pre_post_cmd_manager import PrePostCmdManager
 from genie_python.utilities import require_runstate
@@ -276,7 +277,7 @@ class ChangeCache:
                 break
 
 
-class Dae:
+class Dae(BaseDae):
     def __init__(self) -> None:
         self.run_state = "SETUP"
         self.run_number = "123456"
@@ -326,19 +327,6 @@ class Dae:
         paused: bool = False,
         prepost: bool = True,
     ) -> None:
-        """Starts a data collection run.
-
-        Parameters:
-            period - the period to begin data collection in [optional]
-            meas_id - the measurement id [optional]
-            meas_type - the type of measurement [optional]
-            meas_subid - the measurement sub-id[optional]
-            sample_id - the sample id [optional]
-            delayed - puts the period card to into delayed start mode [optional]
-            quiet - suppress the output to the screen [optional]
-            paused - begin in the paused state [optional]
-            prepost - run pre and post commands [optional]
-        """
         print("Run started")
         self.run_state = "RUNNING"
 
@@ -368,26 +356,13 @@ class Dae:
 
     @require_runstate(["RUNNING", "VETOING", "WAITING", "PAUSED"])
     def abort_run(self, prepost: bool = True) -> None:
-        """
-        Aborts the run and sets run_state to "SETUP"
-        Parameters:
-            prepost - run pre and post commands [optional]
-        """
         print("Run aborted")
         self.run_state = "SETUP"
 
     def get_run_state(self) -> str:
-        """
-        Returns the current run state
-        Returns: String
-        """
         return self.run_state
 
     def get_run_number(self) -> str:
-        """
-        Returns the run number
-        Returns: Int
-        """
         return self.run_number
 
     @require_runstate(["RUNNING", "VETOING", "WAITING", "PAUSED", "ENDING"])
@@ -403,19 +378,11 @@ class Dae:
 
     @require_runstate(["RUNNING", "VETOING", "WAITING", "PAUSING"])
     def pause_run(self, immediate: bool = False, prepost: bool = True) -> None:
-        """
-        Parameters:
-            prepost - run pre and post commands [optional]
-        """
         print("Run paused")
         self.run_state = "PAUSED"
 
     @require_runstate(["PAUSED"])
     def resume_run(self, prepost: bool = True) -> None:
-        """
-        Parameters:
-            prepost - run pre and post commands [optional]
-        """
         print("Run resumed")
         self.run_state = "RUNNING"
 
@@ -463,18 +430,9 @@ class Dae:
         return False
 
     def get_period(self) -> int:
-        """
-        returns the current period number
-        Returns: Int
-
-        """
         return self.period_current
 
     def get_num_periods(self) -> int:
-        """
-        returns the current number of periods
-        Returns: Int
-        """
         return self.num_periods
 
     def set_period(self, period: int) -> None:
@@ -490,60 +448,29 @@ class Dae:
             raise ValueError("Cannot set period as it is higher than the number of periods")
 
     def get_uamps(self, period: bool = False) -> float:
-        """Returns the current number of micro-amp hours.
-
-        Parameters:
-            period - whether to return the micro-amp hours for the current period [optional]
-        """
         if period:
             return self.uamps_current
         else:
             return self.uamps_current
 
     def get_total_counts(self) -> int:
-        """Get the total counts for the current run."""
         return self.total_counts
 
     def get_title(self) -> str:
-        """Returns the current title
-
-        Returns: String : the current title
-
-        """
         return self.title_current
 
     def set_title(self, title: str) -> None:
-        """Sets the current title
-
-        Args:
-            title: String: the new title
-        """
         print(f"Setting title to {title}")
         self.title_current = title
 
     def get_display_title(self) -> bool:
-        """Returns the current display title status
-
-        Returns: boolean : the current display title status
-
-        """
         return self.display_title
 
     def set_display_title(self, display_title: bool) -> None:
-        """Sets whether to display title & users
-
-        Args:
-            display_title: boolean: the new display title status
-        """
         print(f"Setting title display status to {display_title}")
         self.display_title = display_title
 
     def get_rb_number(self) -> str:
-        """Returns the current RB number
-
-        Returns: String : the RB number
-
-        """
         return self.rb_number
 
     def set_rb_number(self, rb: str) -> None:
@@ -599,11 +526,6 @@ class Dae:
         pass
 
     def change_start(self) -> None:
-        """Start a change operation.
-        The operaton is finished when change_finish is called.
-        Between these two calls a sequence of other change commands can be called.
-        For example: change_tables, change_tcb etc.
-        """
         # Check in setup
         if self.get_run_state() != "SETUP":
             raise ValueError("Must be in SETUP before starting change!")
@@ -656,13 +578,6 @@ class Dae:
         return 1.0 / (t_max - t_min)
 
     def change_monitor(self, spec: int, low: float, high: float) -> None:
-        """Change the monitor to a specified spectrum and range.
-
-        Parameters:
-            spectrum - the spectrum number (integer)
-            low - the low end of the integral (float)
-            high - the high end of the integral (float)
-        """
         try:
             spec = int(spec)
         except ValueError:
@@ -708,33 +623,6 @@ class Dae:
         output: int | None = None,
         label: str | None = None,
     ) -> None:
-        """Configures the DAE's hardware periods.
-
-        Parameters:
-            mode - set the mode to internal ('int') or external ('ext')
-
-            Internal periods parameters [optional]:
-                period_file - the file containing the internal period
-                              settings (ignores any other settings)
-                sequences - the number of period sequences
-                output_delay - the output delay in microseconds
-                period - the number of the period to set the following for:
-                    daq - it is a aquisition period
-                    dwell - it is a dwell period
-                    unused - it is a unused period
-                    frames - the number of frames to count for
-                    output - the binary output
-                    label - the label for the period
-
-                Note: if the period number is unspecified then the settings
-                      will be applied to all periods.
-
-        EXAMPLE: setting external periods
-        enable_hardware_periods('ext')
-
-        EXAMPLE: setting internal periods from a file
-        enable_hardware_periods('int', 'myperiods.txt')
-        """
         did_change = False
         if not self.in_change:
             self.change_start()
@@ -771,24 +659,6 @@ class Dae:
         output: int | None = None,
         label: str | None = None,
     ) -> None:
-        """Configure the internal periods without switching to internal period mode.
-
-        Parameters:
-            file - the file containing the internal period settings
-                   (ignores any other settings) [optional]
-            sequences - the number of period sequences [optional]
-            output_delay - the output delay in microseconds [optional]
-            period - the number of the period to set values for [optional]
-            daq -  the specified period is a aquisition period [optional]
-            dwell - the specified period is a dwell period [optional]
-            unused - the specified period is a unused period [optional]
-            frames - the number of frames to count for the specified period [optional]
-            output - the binary output the specified period [optional]
-            label - the label for the period the specified period [optional]
-
-            Note: if the period number is unspecified then the settings will be
-                  applied to all periods.
-        """
         did_change = False
         if not self.in_change:
             self.change_start()
@@ -817,20 +687,6 @@ class Dae:
         output: int | None = None,
         label: str | None = None,
     ) -> None:
-        """Define the hardware periods.
-
-        Parameters:
-            period - the number of the period to set values for [optional]
-            daq -  the specified period is a aquisition period [optional]
-            dwell - the specified period is a dwell period [optional]
-            unused - the specified period is a unused period [optional]
-            frames - the number of frames to count for the specified period [optional]
-            output - the binary output the specified period [optional]
-            label - the label for the period the specified period [optional]
-
-            Note: if the period number is unspecified then the settings will be
-                  applied to all periods.
-        """
         did_change = False
         if not self.in_change:
             self.change_start()
@@ -869,13 +725,6 @@ class Dae:
     def change_tables(
         self, wiring: str | None = None, detector: str | None = None, spectra: str | None = None
     ) -> None:
-        """Load the wiring, detector and/or spectra tables.
-
-        Parameters:
-            wiring - the filename of the wiring table file [optional]
-            detector - the filename of the detector table file [optional]
-            spectra - the filename of the spectra table file [optional]
-        """
         did_change = False
         if not self.in_change:
             self.change_start()
@@ -890,12 +739,6 @@ class Dae:
             self.change_finish()
 
     def change_sync(self, source: str) -> None:
-        """Change the source the DAE using for synchronisation.
-
-        Parameters:
-            source - the source to use ('isis', 'internal', 'smp',
-                    'muon cerenkov', 'muon ms', 'isis (first ts1)')
-        """
         did_change = False
         if not self.in_change:
             self.change_start()
@@ -920,12 +763,6 @@ class Dae:
             self.change_finish()
 
     def change_tcb_file(self, tcb_file: str | None = None, default: bool = False) -> None:
-        """Change the time channel boundaries.
-
-        Parameters:
-            tcb_file - the file to load [optional]
-            default - load the default file "c:\\labview modules\\dae\\tcb.dat" [optional]
-        """
         did_change = False
         if not self.in_change:
             self.change_start()
@@ -951,16 +788,6 @@ class Dae:
         log: bool = False,
         regime: int = 1,
     ) -> None:
-        """Change the time channel boundaries.
-
-        Parameters:
-            low - the lower limit
-            high - the upper limit
-            step - the step size
-            trange - the time range (1 to 5)
-            log - whether to use LOG binning [optional]
-            regime - the time regime to set (1 to 6)[optional]
-        """
         did_change = False
         if not self.in_change:
             self.change_start()
@@ -975,24 +802,6 @@ class Dae:
             self.change_finish()
 
     def change_vetos(self, **params: bool) -> None:
-        """Change the DAE veto settings.
-
-        Parameters:
-            clearall - remove all vetos [optional]
-            smp - set SMP veto [optional]
-            ts2 - set TS2 veto [optional]
-            hz50 - set 50 hz veto [optional]
-            ext0 - set external veto 0 [optional]
-            ext1 - set external veto 1 [optional]
-            ext2 - set external veto 2 [optional]
-            ext3 - set external veto 3 [optional]
-
-        If clearall is specified then all vetos are turned off, but it is possible
-        to turn other vetoes back on at the same time, for example:
-
-            change_vetos(clearall=True, smp=True)    #Turns all vetoes off then
-                                                     #turns the SMP veto back on
-        """
         did_change = False
         if not self.in_change:
             self.change_start()
@@ -1017,13 +826,6 @@ class Dae:
             self.change_finish()
 
     def set_fermi_veto(self, enable: bool | None, delay: float = 1.0, width: float = 1.0) -> None:
-        """Configure the fermi chopper veto.
-
-        Parameters:
-            enable - enable the fermi veto
-            delay - the veto delay
-            width - the veto width
-        """
         if not isinstance(enable, bool):
             raise TypeError("Fermi veto: enable must be a boolean value")
         if not isinstance(delay, float) and not isinstance(delay, int):
@@ -1044,11 +846,6 @@ class Dae:
             self.change_finish()
 
     def set_num_soft_periods(self, number: int) -> None:
-        """Sets the number of software periods for the DAE.
-
-        Parameters:
-            number - the number of periods to create
-        """
         if not isinstance(number, float) and not isinstance(number, int):
             raise TypeError("Number of soft periods must be a numeric value")
         did_change = False
@@ -1061,11 +858,6 @@ class Dae:
             self.change_finish()
 
     def set_period_mode(self, mode: str) -> None:
-        """Sets the period mode for the DAE
-
-        Parameters:
-            mode - the mode to switch to ('soft', 'int', 'ext')
-        """
         did_change = False
         if not self.in_change:
             self.change_start()

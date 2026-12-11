@@ -14,6 +14,7 @@ from genie_python.channel_access_exceptions import UnableToConnectToPVException
 from genie_python.genie_blockserver import BlockServer
 from genie_python.genie_cachannel_wrapper import CaChannelWrapper
 from genie_p4p_wrapper import P4PWrapper
+from genie_python.genie_base_dae import BaseDae
 from genie_python.genie_dae import Dae
 from genie_python.genie_streaming_dae import StreamingDae
 from genie_python.genie_experimental_data import GetExperimentData
@@ -55,7 +56,7 @@ class API:
         globs: dict[str, Any],
         environment_details: EnvironmentDetails | None = None,
         wrapper: typing.Type[P4PWrapper, CaChannelWrapper] = CaChannelWrapper,
-        dae: typing.Type[Dae, StreamingDae] = Dae,
+        dae: type[Dae] | type[StreamingDae] = Dae,
     ) -> None:
         """
         Constructor for the EPICS enabled API.
@@ -67,7 +68,7 @@ class API:
         """
         self.waitfor: WaitForController | None = None
         self.wait_for_move: WaitForMoveController | None = None
-        self.dae: typing.Type[Dae, StreamingDae] | None = None
+        self.dae: BaseDae | None = None
         self.dae_tp = dae
         self.blockserver: BlockServer | None = None
         self.exp_data: GetExperimentData | None = None

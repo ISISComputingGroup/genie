@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, NoReturn
 import numpy as np
 import numpy.typing as npt
 
+from genie_python.genie_base_dae import BaseDae
 from genie_python.utilities import compress_and_hex, require_runstate
 
 if TYPE_CHECKING:
@@ -136,7 +137,7 @@ def _removed(what: str, reason: str) -> NoReturn:
     raise NotImplementedError(f"{what} does not exist on the streaming DAE: {reason}")
 
 
-class StreamingDae:
+class StreamingDae(BaseDae):
     """
     Communications with the streaming DAE PVs.
     """
@@ -170,23 +171,6 @@ class StreamingDae:
         paused: bool = False,
         prepost: bool = True,
     ) -> None:  # DONE
-        """
-        Starts a data collection run.
-
-        Args:
-            period: the period to begin data collection in [optional]
-            meas_id: the measurement id [optional]
-            meas_type: the type of measurement [optional]
-            meas_subid: the measurement sub-id [optional]
-            sample_id: the sample id [optional]
-            delayed: puts the period card into delayed start mode [optional]
-            quiet: suppress the output to the screen [optional]
-            paused: begin in the paused state [optional]
-            prepost: run pre- and post-commands [optional]
-
-        Raises:
-            NotImplementedError: if delayed or paused is requested
-        """
         self._check_prepost_supported(prepost)
         options = 1
 
@@ -248,15 +232,6 @@ class StreamingDae:
         immediate: bool = False,
         prepost: bool = True,
     ) -> None:  # DONE
-        """
-        End the current run.
-
-        Args:
-            verbose: whether to print verbosely
-            quiet: suppress the output to the screen [optional]
-            immediate: end immediately, without waiting for a period sequence to finish [optional]
-            prepost: run pre- and post-commands [optional]
-        """
         self._check_prepost_supported(prepost)
         if immediate:
             raise NotImplementedError("immediate end is not supported by the streaming DAE yet")
@@ -280,10 +255,6 @@ class StreamingDae:
 
     @require_runstate(["RUNNING", "VETOING", "WAITING", "PAUSED"])
     def abort_run(self, prepost: bool = True) -> None:
-        """
-        Abort the current run.
-            prepost - run pre and post commands [optional]
-        """
         print(
             "** Aborting Run {} at {} "
             "(the run will not be saved, call g.recover() to undo this)".format(
@@ -294,13 +265,6 @@ class StreamingDae:
 
     @require_runstate([RunState.RUNNING])
     def pause_run(self, immediate: bool = False, prepost: bool = True) -> None:  # DONE
-        """
-        Pause the current run.
-
-        Args:
-            immediate: pause immediately, without waiting for a period sequence to complete
-            prepost: run pre- and post-commands
-        """
         self._check_prepost_supported(prepost)
         if immediate:
             raise NotImplementedError("immediate pause is not supported by the streaming DAE yet")
@@ -312,12 +276,6 @@ class StreamingDae:
 
     @require_runstate([RunState.PAUSED])
     def resume_run(self, prepost: bool = True) -> None:  # DONE
-        """
-        Resume the current run after it has been paused.
-
-        Args:
-            prepost: run pre- and post-commands [optional]
-        """
         self._check_prepost_supported(prepost)
         print(
             "** Resuming Run {} at {}".format(self.get_run_number(), strftime("%H:%M:%S %d/%m/%y "))
@@ -348,15 +306,6 @@ class StreamingDae:
         pass
 
     def set_verbose(self, verbose: bool) -> None:  # DONE
-        """
-        Sets the verbosity of the DAE messages printed.
-
-        Args:
-            verbose: bool setting
-
-        Raises:
-            TypeError: if the supplied value is not a bool
-        """
         if not isinstance(verbose, bool):
             raise TypeError("Value must be boolean")
         self.verbose = verbose
@@ -367,17 +316,6 @@ class StreamingDae:
     # ------------------------------------------------------------------
 
     def get_run_state(self) -> str:  # DONE
-        """
-        Gets the current state of the DAE.
-
-        Note: this value can take a few seconds to update after a change of state.
-
-        Returns:
-            string: the current run state
-
-        Raises:
-            Exception: if cannot retrieve value
-        """
         try:
             return typing.cast(
                 str, self._get_pv_value(self._get_dae_pv_name("runstate_str"), to_string=True)
@@ -417,12 +355,6 @@ class StreamingDae:
     # ------------------------------------------------------------------
 
     def get_run_number(self) -> str:  # DONE
-        """
-        Gets the current run number.
-
-        Returns:
-            string: the current run number
-        """
         return typing.cast(str, self._get_pv_value(self._get_dae_pv_name("runnumber")))
 
     def get_title(self) -> str:
@@ -438,12 +370,6 @@ class StreamingDae:
         _unavailable(_DIAGNOSTICS, "set_display_title")
 
     def get_users(self) -> str:  # DONE
-        """
-        Gets the users for the current run.
-
-        Returns:
-            string: the names, or an empty string if none are set
-        """
         # Data comes as comma separated list
         raw = str(self._get_pv_value(self._get_dae_pv_name("users_dae_sp"), to_string=True) or "")
         names_list = [x.strip() for x in raw.split(",")]
@@ -454,12 +380,6 @@ class StreamingDae:
         return "{} and {}".format(", ".join(names_list[:-1]), names_list[-1])
 
     def set_users(self, users: str) -> None:  # DONE
-        """
-        Set the users for the current run.
-
-        Args:
-            users: the users as a comma-separated string
-        """
         split_users = users.split(",") if users else []
         table_data = json.dumps([{"name": user.strip()} for user in split_users])
         # Send just the username; the database server clears the table if only
@@ -470,21 +390,9 @@ class StreamingDae:
         self.api.logger.log_info_msg(f"Users set to: {users}")
 
     def get_rb_number(self) -> str:  # DONE
-        """
-        Gets the RB number for the current run.
-
-        Returns:
-            string: the current RB number
-        """
         return typing.cast(str, self._get_pv_value(self._get_dae_pv_name("rbnum")))
 
     def set_rb_number(self, rbno: str) -> None:  # DONE
-        """
-        Set the RB number for the current run.
-
-        Args:
-            rbno: the new RB number
-        """
         self._set_pv_value(self._get_dae_pv_name("rbnum_sp"), rbno)
         self.api.logger.log_info_msg(f"Proposal number changed to: {rbno}")
 
@@ -499,17 +407,6 @@ class StreamingDae:
 
     @require_runstate([RunState.RUNNING, RunState.PAUSED])
     def get_time_since_begin(self, get_timedelta: bool) -> float | timedelta:  # DONE
-        """
-        Gets the time since start of the current run in seconds or in datetime
-        Args:
-            get_timedelta (bool): If true return the value as a datetime object,
-                                  otherwise return seconds (defaults to false)
-        Returns
-            integer: the time since start in seconds if get_datetime is False
-            datetime: the time since start in (Year-Month-Day  Hour:Minute:Second)
-                      format if get_datetime is True
-        """
-
         current_time = datetime.now()
         # Casting get_startime string to datetime object
         datetime_object = datetime.strptime(self.get_starttime(), "%a %d-%b-%Y %H:%M:%S")
@@ -522,15 +419,6 @@ class StreamingDae:
             return time_since_start.total_seconds()
 
     def get_run_duration(self, period: bool = False) -> int:  # DONE
-        """
-        Gets either the total run duration or the period duration
-
-        Args:
-            period: whether to return the duration for the current period [optional]
-
-        Returns:
-            int: the run duration in seconds
-        """
         if period:
             _removed("get_period_duration", "No PV under DAE Diagnostics")
         else:
@@ -541,42 +429,18 @@ class StreamingDae:
     # ------------------------------------------------------------------
 
     def get_good_frames(self, period: bool = False) -> int:  # DONE
-        """
-        Gets the current number of good frames.
-
-        Args:
-            period: whether to get for the current period only [optional]
-
-        Returns:
-            int: the number of good frames
-        """
         if period:
             return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("goodframesperiod")))
         else:
             return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("goodframes")))
 
     def get_raw_frames(self, period: bool = False) -> int:  # DONE
-        """
-        Gets the current number of raw frames.
-
-        Args:
-            period: whether to get for the current period only [optional]
-
-        Returns:
-            int: the number of raw frames
-        """
         if period:
             return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("rawframesperiod")))
         else:
             return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("rawframes")))
 
     def get_uamps(self, period: bool = False) -> float:  # DONE
-        """
-        Returns the current number of micro-amp hours.
-
-        Args:
-            period: whether to return the micro-amp hours for the current period [optional]
-        """
         if period:
             return typing.cast(float, self._get_pv_value(self._get_dae_pv_name("uampsperiod")))
         else:
@@ -586,21 +450,9 @@ class StreamingDae:
         _unavailable(_DIAGNOSTICS, "get_total_uamps")
 
     def get_events(self) -> int:  # DONE
-        """
-        Gets the total number of events for all the detectors.
-
-        Returns:
-            int: the total number of events
-        """
         return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("events")))
 
     def get_mevents(self) -> float:  # DONE
-        """
-        Gets the total number of millions of events for all the detectors.
-
-        Returns:
-            float: the total number of millions of events
-        """
         return typing.cast(float, self._get_pv_value(self._get_dae_pv_name("mevents")))
 
     def get_total_counts(self) -> int:
@@ -638,25 +490,9 @@ class StreamingDae:
     # ------------------------------------------------------------------
 
     def get_period(self) -> int:  # DONE
-        """
-        Gets the current period number.
-
-        Returns:
-            int: the current period, 1-indexed
-        """
         return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("period")))
 
     def set_period(self, period: int) -> None:  # DONE
-        """
-        Change to the specified period.
-
-        Args:
-            period: the number of the period to change to
-
-        Raises:
-            OSError: if the DAE cannot set the period to the given number
-            ValueError: if currently in a run
-        """
         if self.get_run_state() not in (RunState.SETUP, RunState.PAUSED):
             raise ValueError("Cannot change period whilst running")
 
@@ -668,12 +504,6 @@ class StreamingDae:
             )
 
     def get_num_periods(self) -> int:  # DONE
-        """
-        Gets the number of periods.
-
-        Returns:
-            int: the number of periods
-        """
         return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("numperiods")))
 
     def get_period_type(self) -> str:  # DONE
@@ -690,10 +520,7 @@ class StreamingDae:
         Sets the period mode for the DAE.
 
         Args:
-            mode: the mode to switch to
-
-        Raises:
-            ValueError: if the mode is not a valid PeriodType
+            mode: the mode to switch to ('soft', 'int', 'ext')
         """
         mode = PeriodType(mode)
         self._set_pv_value(self._get_dae_pv_name("periodtype_sp"), str(mode), wait=True)
@@ -706,8 +533,7 @@ class StreamingDae:
             number: the number of periods to create
 
         Raises:
-            ValueError: if a wrongly typed value is supplied, or if the
-                        period type is not COMPUTER
+            Exception: if wrongly typed value supplied
         """
         if number < 1:
             raise ValueError("Number of soft periods must be a numeric value greater than 0.")
@@ -827,24 +653,6 @@ class StreamingDae:
         self.set_vetoes({name: VetoLevel.DISABLED for name in self.get_veto_names()})
 
     def change_vetos(self, **params: bool) -> None:
-        """
-        Change the DAE veto settings.
-
-        Valid keyword names are whatever VETO:NAMES reports for this
-        instrument, plus 'clearall'. Boolean values map to HARD or DISABLED;
-        use set_vetoes() for soft vetoes.
-
-        Args:
-            clearall: remove all vetoes [optional]
-            **params: veto name to boolean
-
-        Raises:
-            ValueError: if a veto name is unknown or a value is not a bool
-
-        Example:
-            Turns all vetoes off then turns the SMP veto back on
-            >>> self.change_vetos(clearall=True, smp=True)
-        """
         # params = {k.lower(): v for k, v in params.items()}
         #
         # valid_names = [name.lower() for name in self.get_veto_names()]
@@ -916,18 +724,6 @@ class StreamingDae:
         self._set_pv_value(self._get_dae_pv_name("timingsource_sp"), str(source), wait=True)
 
     def change_sync(self, source: str) -> None:
-        """
-        Change the source the DAE uses for synchronisation.
-
-        Retained for compatibility with g.change_sync(); prefer
-        set_timing_source().
-
-        Args:
-            source: 'isis', 'internal' or 'smp'
-
-        Raises:
-            ValueError: if an invalid source is entered
-        """
         legacy_lookup = {
             "isis": TimingSource.ISIS,
             "internal": TimingSource.INTERNAL_TEST_CLOCK,
@@ -943,12 +739,6 @@ class StreamingDae:
         self.set_timing_source(legacy_lookup[key])
 
     def get_num_spectra(self) -> int:
-        """
-        Gets the number of spectra.
-
-        Returns:
-            int: the number of spectra
-        """
         return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("numspectra")))
 
     def get_monitor_spectrum(self) -> int:
@@ -1022,12 +812,6 @@ class StreamingDae:
         _unavailable(_DIAGNOSTICS, "get_tcb_settings (see get_diagnostic_binning)")
 
     def get_num_timechannels(self) -> int:
-        """
-        Gets the number of time channels.
-
-        Returns:
-            int: the number of time channels
-        """
         return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("numtimechannels")))
 
     # ------------------------------------------------------------------
@@ -1035,22 +819,10 @@ class StreamingDae:
     # ------------------------------------------------------------------
 
     def change_start(self) -> None:
-        """
-        Start a change operation.
-
-        Raises:
-            ValueError: if the run state is not SETUP
-        """
         if self.get_run_state() != RunState.SETUP:
             raise ValueError("Instrument must be in SETUP when changing settings!")
 
     def change_finish(self) -> None:
-        """
-        End a change operation.
-
-        Raises:
-            ValueError: if the run state is not SETUP
-        """
         if self.get_run_state() != RunState.SETUP:
             raise ValueError("Instrument must be in SETUP when changing settings!")
 
@@ -1061,19 +833,6 @@ class StreamingDae:
     def get_spectrum(
         self, spectrum: int, period: int = 1, dist: bool = True, use_numpy: bool | None = None
     ) -> _GetspectrumReturn:
-        """
-        Gets a spectrum from the DAE via a PV.
-
-        Args:
-            spectrum: the spectrum number
-            period: the period number
-            dist: True to return as a distribution (default), False to return as a histogram
-            use_numpy (None|boolean): True use numpy to return arrays, False return a list;
-                                      None for use the default
-
-        Returns:
-            dict: all the spectrum data
-        """
         if dist:
             y_data = typing.cast(
                 list[float],
@@ -1117,13 +876,6 @@ class StreamingDae:
         _unavailable(_DIAGNOSTICS, "get_spec_integrals")
 
     def get_spec_data(self) -> npt.NDArray[np.float64]:
-        """
-        Gets the event mode spectrum data.
-        This includes spectrum 0 and time bin 0
-
-        Returns:
-            numpy int array: the spectrum data
-        """
         self._set_pv_value(self._get_dae_pv_name("specdata") + ".PROC", 1, wait=True)
         data = typing.cast(
             npt.NDArray[np.float64],
@@ -1184,12 +936,6 @@ class StreamingDae:
         _removed("post_snapshot_check", self._NO_CRPT)
 
     def recover_run(self) -> None:
-        """
-        Recovers the run if it has been aborted.
-
-        The command should be run before the next run is started.
-        Note: the run will be recovered in the paused state.
-        """
         self._set_pv_value(self._get_dae_pv_name("recoverrun"), 1, wait=True)
 
     def post_recover_check(self, verbose: bool = False) -> None:
