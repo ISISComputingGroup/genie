@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import numpy.typing as npt
 
+from genie_python.genie_base_api import BaseAPI
 from genie_python.genie_base_dae import BaseDae
 from genie_python.genie_logging import GenieLogger
 from genie_python.genie_pre_post_cmd_manager import PrePostCmdManager
@@ -278,7 +279,7 @@ class ChangeCache:
 
 
 class Dae(BaseDae):
-    def __init__(self) -> None:
+    def __init__(self, api: BaseAPI, prefix: str = "") -> None:
         self.run_state = "SETUP"
         self.run_number = "123456"
         self.period_current = 1
@@ -473,8 +474,8 @@ class Dae(BaseDae):
     def get_rb_number(self) -> str:
         return self.rb_number
 
-    def set_rb_number(self, rb: str) -> None:
-        self.rb_number = rb
+    def set_rb_number(self, rbno: str) -> None:
+        self.rb_number = rbno
 
     def get_mevents(self) -> float:
         return self.mevents
@@ -488,7 +489,7 @@ class Dae(BaseDae):
     def get_users(self) -> str:
         return self.users
 
-    def get_run_duration(self) -> int:
+    def get_run_duration(self, period: bool = False) -> int:
         return self.run_duration
 
     def get_raw_frames(self, period: bool = False) -> int:
@@ -596,6 +597,9 @@ class Dae(BaseDae):
             did_change = True
         if did_change:
             self.change_finish()
+
+    def in_transition(self) -> bool:
+        return False
 
     def get_wiring_tables(self) -> list[str]:
         return self.wiring_tables
@@ -825,7 +829,9 @@ class Dae(BaseDae):
         if did_change:
             self.change_finish()
 
-    def set_fermi_veto(self, enable: bool | None, delay: float = 1.0, width: float = 1.0) -> None:
+    def set_fermi_veto(
+        self, enable: bool | None = None, delay: float = 1.0, width: float = 1.0
+    ) -> None:
         if not isinstance(enable, bool):
             raise TypeError("Fermi veto: enable must be a boolean value")
         if not isinstance(delay, float) and not isinstance(delay, int):
@@ -869,7 +875,7 @@ class Dae(BaseDae):
         if did_change:
             self.change_finish()
 
-    def snapshot_crpt(self, name: str) -> None:
+    def snapshot_crpt(self, filename: str) -> None:
         pass
 
     def post_snapshot_check(self, verbose: bool = False) -> None:
@@ -896,7 +902,7 @@ class Dae(BaseDae):
         self.autosave_freq = freq
 
 
-class API:
+class API(BaseAPI):
     def __init__(
         self, pv_prefix: str, globs: dict[str, typing.Any], strict_block: bool = True
     ) -> None:
@@ -916,7 +922,7 @@ class API:
         self.run_number = "123456"
         self.waitfor = Waitfor()
         self.wait_for_move = WaitForMoveController()
-        self.dae = Dae()
+        self.dae = Dae(self)
         self.beamline_pars = {}
         self.sample_pars = {}
         self.strict_block = strict_block
@@ -924,9 +930,12 @@ class API:
         self.exp_data = None
 
     def set_instrument(
-        self, pv_prefix: str, globs: dict[str, typing.Any], import_instrument_init: bool
+        self,
+        machine_identifier: str,
+        globs: dict[str, typing.Any],
+        import_instrument_init: bool = True,
     ) -> None:
-        self.inst_prefix = pv_prefix
+        self.inst_prefix = machine_identifier
 
     def get_instrument(self) -> str | None:
         return self.inst_prefix
@@ -940,7 +949,12 @@ class API:
         return name
 
     def set_pv_value(
-        self, name: str, value: "PVValue", wait: bool = False, is_local: bool = False
+        self,
+        name: str,
+        value: "PVValue|bytes",
+        wait: bool = False,
+        attempts: int = 3,
+        is_local: bool = False,
     ) -> None:
         if is_local:
             name = self.prefix_pv_name(name)
@@ -952,16 +966,17 @@ class API:
         to_string: bool = False,
         attempts: int = 3,
         is_local: bool = False,
-        use_numpy: bool = False,
-    ) -> None:
+        use_numpy: bool | None = None,
+    ) -> "PVValue":
         if is_local:
             name = self.prefix_pv_name(name)
         print(
             f"get_pv_value called (name={name} value={to_string} "
             f"attempts={attempts} is_local={is_local} use_numpy={use_numpy})"
         )
+        return None
 
-    def pv_exists(self, name: str, is_local: bool = False) -> bool:
+    def pv_exists(self, name: str, fail_fast: bool = False, is_local: bool = False) -> bool:
         return True
 
     def connected_pvs_in_list(self, pv_list: list[str], is_local: bool = False) -> list[str]:
@@ -976,7 +991,7 @@ class API:
     def get_block_names(self) -> list[str]:
         return list(self.block_dict.keys())
 
-    def block_exists(self, name: str) -> bool:
+    def block_exists(self, name: str, fail_fast: bool = False) -> bool:
         return name in self.block_dict if self.strict_block else True
 
     def set_block_value(
@@ -1067,11 +1082,11 @@ class API:
     def set_beamline_par(self, name: str, value: "PVValue") -> None:
         self.beamline_pars[name] = value
 
-    def get_runcontrol_settings(self, name: str) -> tuple["PVValue", "PVValue", "PVValue"]:
+    def get_runcontrol_settings(self, block_name: str) -> tuple["PVValue", "PVValue", "PVValue"]:
         return (
-            self.block_dict[name]["runcontrol"],
-            self.block_dict[name]["lowlimit"],
-            self.block_dict[name]["highlimit"],
+            self.block_dict[block_name]["runcontrol"],
+            self.block_dict[block_name]["lowlimit"],
+            self.block_dict[block_name]["highlimit"],
         )
 
     def check_alarms(self, blocks: tuple[str, ...]) -> tuple[list[str], list[str], list[str]]:
@@ -1080,7 +1095,7 @@ class API:
         invalid = []
         return (minor, major, invalid)
 
-    def check_limit_violations(self, blocks: tuple[str, ...]) -> list[str]:
+    def check_limit_violations(self, blocks: typing.Iterable[str]) -> list[str]:
         return []
 
     def get_current_block_values(self) -> dict[str, SimulatedBlock]:
@@ -1111,7 +1126,10 @@ class API:
     def get_alarm_from_block(self, block: str) -> str:
         return "NO_ALARM"
 
-    def get_block_units(self, block: str) -> str:
+    def get_pv_alarm(self, pv_name: str) -> str:
+        return "NO_ALARM"
+
+    def get_block_units(self, block_name: str) -> str | None:
         return "mm"
 
     def get_instrument_full_name(self) -> str:

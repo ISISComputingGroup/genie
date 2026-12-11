@@ -37,7 +37,7 @@ from genie_python.utilities import (
 
 if TYPE_CHECKING:
     from genie_python.genie import _GetspectrumReturn
-    from genie_python.genie_epics_api import API
+    from genie_python.genie_base_api import BaseAPI
 
 ## for beginrun etc. there exists both the PV specified here and also a PV with
 ## an '_' appended that skips the additional pre/post commands defined in
@@ -154,14 +154,7 @@ class Dae(BaseDae):
     Communications with the DAE pvs.
     """
 
-    def __init__(self, api: "API", prefix: str = "") -> None:
-        """
-        The constructor.
-
-        Args:
-            api(genie_python.genie_epics_api.API): the API used for communication
-            prefix: the PV prefix
-        """
+    def __init__(self, api: "BaseAPI", prefix: str = "") -> None:
         self.api = api
         self.inst_prefix = prefix
         self.in_change = False
@@ -1376,12 +1369,6 @@ class Dae(BaseDae):
         return {"time": x_data, "signal": y_data, "sum": None, "mode": mode}
 
     def in_transition(self) -> bool:
-        """
-        Checks whether the DAE is in transition.
-
-        Returns:
-            bool: is the DAE in transition
-        """
         transition = self._get_pv_value(self._get_dae_pv_name("statetrans"))
         return transition == "Yes"
 

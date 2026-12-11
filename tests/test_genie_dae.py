@@ -755,7 +755,7 @@ class TestGenieAndSimulateDAEParity(unittest.TestCase):
     def setUp(self):
         self.api = MagicMock()
         if self.simulation:
-            self.dae = SimDae()
+            self.dae = SimDae(self.api)
             self.change_cache = SimChangeCache()
             self.change_cache.wiring = WIRING_PATH
             self.change_cache.spectra = SPECTRA_PATH

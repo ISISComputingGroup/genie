@@ -13,6 +13,7 @@ from genie_p4p_wrapper import P4PWrapper
 
 from genie_python.block_names import BlockNames, BlockNamesManager
 from genie_python.channel_access_exceptions import UnableToConnectToPVException
+from genie_python.genie_base_api import BaseAPI
 from genie_python.genie_base_dae import BaseDae
 from genie_python.genie_blockserver import BlockServer
 from genie_python.genie_cachannel_wrapper import CaChannelWrapper
@@ -21,7 +22,6 @@ from genie_python.genie_experimental_data import GetExperimentData
 from genie_python.genie_logging import GenieLogger
 from genie_python.genie_logging import filter as logging_filter
 from genie_python.genie_pre_post_cmd_manager import PrePostCmdManager
-from genie_python.genie_streaming_dae import StreamingDae
 from genie_python.genie_wait_for_move import WaitForMoveController
 from genie_python.genie_waitfor import WaitForController
 from genie_python.utilities import (
@@ -50,14 +50,14 @@ BLOCK_NAMES = BlockNames()
 BLOCK_NAMES_MANAGER = BlockNamesManager(BLOCK_NAMES)
 
 
-class API:
+class API(BaseAPI):
     def __init__(
         self,
         pv_prefix: str,
         globs: dict[str, Any],
         environment_details: EnvironmentDetails | None = None,
         wrapper: type[P4PWrapper, CaChannelWrapper] = CaChannelWrapper,
-        dae: type[Dae] | type[StreamingDae] = Dae,
+        dae: type[BaseDae] = Dae,
     ) -> None:
         """
         Constructor for the EPICS enabled API.
@@ -983,3 +983,6 @@ class API:
         ans["alarm"] = "UNKNOWN" if fail_fast_and_disconnected else self.get_alarm_from_block(block)
 
         return typing.cast("_CgetReturn", ans)
+
+    def swap_dae(self, dae_tp: type[BaseDae]) -> None:
+        self.dae = dae_tp(self, self.inst_prefix)

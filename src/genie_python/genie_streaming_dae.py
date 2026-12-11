@@ -18,7 +18,7 @@ from genie_python.utilities import compress_and_hex, require_runstate
 
 if TYPE_CHECKING:
     from genie_python.genie import PVValue, _GetspectrumReturn
-    from genie_python.genie_epics_api import API
+    from genie_python.genie_base_api import BaseAPI
 
 
 # Names of the components that must exist before the corresponding
@@ -142,7 +142,7 @@ class StreamingDae(BaseDae):
     Communications with the streaming DAE PVs.
     """
 
-    def __init__(self, api: API, prefix: str = "") -> None:
+    def __init__(self, api: BaseAPI, prefix: str = "") -> None:
         """
         The constructor.
 

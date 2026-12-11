@@ -1,15 +1,25 @@
 from abc import ABCMeta, abstractmethod
 from datetime import timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-import numpy as np
 import numpy.typing as npt
 
 if TYPE_CHECKING:
     from genie_python.genie import _GetspectrumReturn
+    from genie_python.genie_base_api import BaseAPI
 
 
 class BaseDae(metaclass=ABCMeta):
+    @abstractmethod
+    def __init__(self, api: "BaseAPI", prefix: str = "") -> None:
+        """
+        The constructor.
+
+        Args:
+            api(genie_python.genie_epics_api.API): the API used for communication
+            prefix: the PV prefix
+        """
+
     @abstractmethod
     def set_verbose(self, verbose: bool) -> None:
         """
@@ -502,7 +512,7 @@ class BaseDae(metaclass=ABCMeta):
         """
 
     @abstractmethod
-    def get_spec_integrals(self) -> npt.NDArray[np.float64]:
+    def get_spec_integrals(self) -> npt.NDArray[Any]:
         """
         Gets the event mode spectrum integrals.
         This includes spectrum 0
@@ -512,7 +522,7 @@ class BaseDae(metaclass=ABCMeta):
         """
 
     @abstractmethod
-    def get_spec_data(self) -> npt.NDArray[np.float64]:
+    def get_spec_data(self) -> npt.NDArray[Any]:
         """
         Gets the event mode spectrum data.
         This includes spectrum 0 and time bin 0
@@ -810,6 +820,15 @@ class BaseDae(metaclass=ABCMeta):
         """
 
     @abstractmethod
+    def in_transition(self) -> bool:
+        """
+        Checks whether the DAE is in transition.
+
+        Returns:
+            bool: is the DAE in transition
+        """
+
+    @abstractmethod
     def get_wiring_tables(self) -> list[str]:
         """
         Gets a list of wiring table choices.
@@ -859,7 +878,7 @@ class BaseDae(metaclass=ABCMeta):
         """
 
     @abstractmethod
-    def get_table_path(self, table_type: str) -> str: ...
+    def get_table_path(self, table_type: str) -> str | None: ...
 
     @abstractmethod
     def set_simulation_mode(self, mode: bool) -> None:
