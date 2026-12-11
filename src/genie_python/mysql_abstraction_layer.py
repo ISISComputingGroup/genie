@@ -26,7 +26,7 @@ from mysql.connector.connection import MySQLConnection
 from mysql.connector.pooling import PooledMySQLConnection
 from mysql.connector.types import ParamsSequenceOrDictType, RowType
 
-type MySQLConnectionAbstract = MySQLConnection | PooledMySQLConnection
+MySQLConnectionAbstract = MySQLConnection | PooledMySQLConnection
 
 
 class DatabaseError(IOError):
