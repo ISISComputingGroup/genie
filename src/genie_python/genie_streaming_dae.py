@@ -4,7 +4,6 @@ import json
 import typing
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import IntEnum, StrEnum
 from time import strftime
@@ -30,14 +29,14 @@ _UDP_TO_KAFKA = "event_udp_to_kafka"
 
 DAE_PVS_LOOKUP = {
     # --- kafka_dae_control -------------------------------------------------
-    "beginrun": "KDAECTRL:BEGINRUN",
+    "beginrun": "KDAECTRL:BEGINRUNEX",
     "endrun": "KDAECTRL:ENDRUN",
     "pauserun": "KDAECTRL:PAUSERUN",
     "resumerun": "KDAECTRL:RESUMERUN",
+    "recoverrun": "KDAECTRL:RECOVERRUN",
     "abortrun": "KDAECTRL:ABORTRUN",
     "hwrunning": "KDAECTRL:HWRUNNING",
     "runnumber": "KDAECTRL:RUNNUMBER",
-    "irunnumber": "KDAECTRL:IRUNNUMBER",
     "period": "KDAECTRL:PERIOD",
     "period_sp": "KDAECTRL:PERIOD:SP",
     "numperiods": "KDAECTRL:NUMPERIODS",
@@ -54,8 +53,8 @@ DAE_PVS_LOOKUP = {
     "runduration": "KDAEDIAG:RUNDURATION",
     "goodframesperiod": "KDAEDIAG:GOODFRAMES_PD",
     "goodframes": "KDAEDIAG:GOODFRAMES",
-    "rawframesperiod": "KDAEDIAG:RAWFRAMES",
-    "rawframes": "KDAEDIAG:RAWFRAMES_PD",
+    "rawframesperiod": "KDAEDIAG:RAWFRAMES_PD",
+    "rawframes": "KDAEDIAG:RAWFRAMES",
     "uampsperiod": "KDAEDIAG:GOODUAH_PD",
     "uamps": "KDAEDIAG:GOODUAH",
     "events": "KDAEDIAG:EVENTS",
@@ -75,13 +74,6 @@ DAE_PVS_LOOKUP = {
     "users_table_sp": "ED:USERNAME:SP",
     "users_dae_sp": "ED:USERNAME:DAE:SP",
 }
-
-
-# Name of the veto used internally to implement pause, as it appears in
-# VETO:NAMES. VETO:NAMES is populated from the IOC config file, so this
-# must match that config. If it does not appear, PAUSED cannot be
-# distinguished from RUNNING, and resume_run() will be unusable.
-PAUSE_VETO_NAME = "pause"
 
 
 class RunState(StrEnum):
@@ -119,14 +111,6 @@ class VetoLevel(IntEnum):
     DISABLED = 0
     SOFT = 1
     HARD = 2
-
-
-@dataclass(frozen=True, slots=True)
-class Veto:
-    name: str
-    index: int
-    level: VetoLevel
-    applied_in_hardware: bool
 
 
 def _unavailable(component: str, what: str) -> NoReturn:
@@ -170,7 +154,7 @@ class StreamingDae(BaseDae):
         quiet: bool = False,
         paused: bool = False,
         prepost: bool = True,
-    ) -> None:  # DONE
+    ) -> None:
         self._check_prepost_supported(prepost)
         options = 1
 
@@ -224,14 +208,16 @@ class StreamingDae(BaseDae):
         # No error messages PV for callback function
         self._set_pv_value(self._get_dae_pv_name("beginrun"), options, wait=True)
 
-    @require_runstate([RunState.RUNNING, RunState.PAUSED])
+    @require_runstate(
+        [RunState.RUNNING, RunState.VETOING, RunState.WAITING, RunState.PAUSED, RunState.ENDING]
+    )
     def end_run(
         self,
         verbose: bool = False,
         quiet: bool = False,
         immediate: bool = False,
         prepost: bool = True,
-    ) -> None:  # DONE
+    ) -> None:
         self._check_prepost_supported(prepost)
         if immediate:
             raise NotImplementedError("immediate end is not supported by the streaming DAE yet")
@@ -253,7 +239,7 @@ class StreamingDae(BaseDae):
         if verbose or self.verbose:
             self._print_verbose_messages()
 
-    @require_runstate(["RUNNING", "VETOING", "WAITING", "PAUSED"])
+    @require_runstate([RunState.RUNNING, RunState.VETOING, RunState.WAITING, RunState.PAUSED])
     def abort_run(self, prepost: bool = True) -> None:
         print(
             "** Aborting Run {} at {} "
@@ -261,10 +247,10 @@ class StreamingDae(BaseDae):
                 self.get_run_number(), strftime("%H:%M:%S %d/%m/%y ")
             )
         )
-        self._set_pv_value(self._get_dae_pv_name("abortrun", base=not prepost), 1, wait=True)
+        self._set_pv_value(self._get_dae_pv_name("abortrun"), 1, wait=True)
 
-    @require_runstate([RunState.RUNNING])
-    def pause_run(self, immediate: bool = False, prepost: bool = True) -> None:  # DONE
+    @require_runstate([RunState.RUNNING, RunState.VETOING, RunState.WAITING, RunState.PAUSING])
+    def pause_run(self, immediate: bool = False, prepost: bool = True) -> None:
         self._check_prepost_supported(prepost)
         if immediate:
             raise NotImplementedError("immediate pause is not supported by the streaming DAE yet")
@@ -275,12 +261,21 @@ class StreamingDae(BaseDae):
         self._set_pv_value(self._get_dae_pv_name("pauserun"), 1, wait=True)
 
     @require_runstate([RunState.PAUSED])
-    def resume_run(self, prepost: bool = True) -> None:  # DONE
+    def resume_run(self, prepost: bool = True) -> None:
+        """
+        Resume the current run after it has been paused.
+
+        Args:
+            prepost: run pre- and post-commands [optional]
+        """
         self._check_prepost_supported(prepost)
         print(
             "** Resuming Run {} at {}".format(self.get_run_number(), strftime("%H:%M:%S %d/%m/%y "))
         )
         self._set_pv_value(self._get_dae_pv_name("resumerun"), 1, wait=True)
+
+    def recover_run(self) -> None:
+        self._set_pv_value(self._get_dae_pv_name("recoverrun"), 1, wait=True)
 
     # ------------------------------------------------------------------
     # genie_python transition hooks
@@ -305,7 +300,7 @@ class StreamingDae(BaseDae):
     def post_resume_check(self, verbose: bool = False) -> None:
         pass
 
-    def set_verbose(self, verbose: bool) -> None:  # DONE
+    def set_verbose(self, verbose: bool) -> None:
         if not isinstance(verbose, bool):
             raise TypeError("Value must be boolean")
         self.verbose = verbose
@@ -315,7 +310,7 @@ class StreamingDae(BaseDae):
     # state
     # ------------------------------------------------------------------
 
-    def get_run_state(self) -> str:  # DONE
+    def get_run_state(self) -> str:
         try:
             return typing.cast(
                 str, self._get_pv_value(self._get_dae_pv_name("runstate_str"), to_string=True)
@@ -323,7 +318,7 @@ class StreamingDae(BaseDae):
         except OSError:
             raise OSError("get_run_state: could not get run state")
 
-    def in_transition(self) -> bool:  # DONE
+    def in_transition(self) -> bool:
         """
         Checks whether the DAE is in transition.
 
@@ -332,7 +327,7 @@ class StreamingDae(BaseDae):
         """
         return False
 
-    def is_changing(self) -> bool:  # DONE
+    def is_changing(self) -> bool:
         """
         Gets whether the DAE is in state changing mode.
 
@@ -341,7 +336,7 @@ class StreamingDae(BaseDae):
         """
         return False
 
-    def is_hardware_running(self) -> bool:  # DONE
+    def is_hardware_running(self) -> bool:
         """
         Gets whether the streaming hardware is running.
 
@@ -354,7 +349,7 @@ class StreamingDae(BaseDae):
     # run metadata
     # ------------------------------------------------------------------
 
-    def get_run_number(self) -> str:  # DONE
+    def get_run_number(self) -> str:
         return typing.cast(str, self._get_pv_value(self._get_dae_pv_name("runnumber")))
 
     def get_title(self) -> str:
@@ -369,7 +364,7 @@ class StreamingDae(BaseDae):
     def set_display_title(self, display_title: bool) -> None:
         _unavailable(_DIAGNOSTICS, "set_display_title")
 
-    def get_users(self) -> str:  # DONE
+    def get_users(self) -> str:
         # Data comes as comma separated list
         raw = str(self._get_pv_value(self._get_dae_pv_name("users_dae_sp"), to_string=True) or "")
         names_list = [x.strip() for x in raw.split(",")]
@@ -379,7 +374,7 @@ class StreamingDae(BaseDae):
             return names_list[0]
         return "{} and {}".format(", ".join(names_list[:-1]), names_list[-1])
 
-    def set_users(self, users: str) -> None:  # DONE
+    def set_users(self, users: str) -> None:
         split_users = users.split(",") if users else []
         table_data = json.dumps([{"name": user.strip()} for user in split_users])
         # Send just the username; the database server clears the table if only
@@ -389,14 +384,14 @@ class StreamingDae(BaseDae):
         )
         self.api.logger.log_info_msg(f"Users set to: {users}")
 
-    def get_rb_number(self) -> str:  # DONE
+    def get_rb_number(self) -> str:
         return typing.cast(str, self._get_pv_value(self._get_dae_pv_name("rbnum")))
 
-    def set_rb_number(self, rbno: str) -> None:  # DONE
+    def set_rb_number(self, rbno: str) -> None:
         self._set_pv_value(self._get_dae_pv_name("rbnum_sp"), rbno)
         self.api.logger.log_info_msg(f"Proposal number changed to: {rbno}")
 
-    def get_starttime(self) -> str:  # DONE
+    def get_starttime(self) -> str:
         """
         Gets the start time for the current run.
 
@@ -405,8 +400,19 @@ class StreamingDae(BaseDae):
         """
         return typing.cast(str, self._get_pv_value(self._get_dae_pv_name("starttime")))
 
-    @require_runstate([RunState.RUNNING, RunState.PAUSED])
-    def get_time_since_begin(self, get_timedelta: bool) -> float | timedelta:  # DONE
+    @require_runstate(
+        [
+            RunState.PAUSING,
+            RunState.BEGINNING,
+            RunState.ABORTING,
+            RunState.RESUMING,
+            RunState.RUNNING,
+            RunState.VETOING,
+            RunState.WAITING,
+            RunState.PAUSED,
+        ]
+    )
+    def get_time_since_begin(self, get_timedelta: bool) -> float | timedelta:
         current_time = datetime.now()
         # Casting get_startime string to datetime object
         datetime_object = datetime.strptime(self.get_starttime(), "%a %d-%b-%Y %H:%M:%S")
@@ -418,7 +424,7 @@ class StreamingDae(BaseDae):
         else:
             return time_since_start.total_seconds()
 
-    def get_run_duration(self, period: bool = False) -> int:  # DONE
+    def get_run_duration(self, period: bool = False) -> int:
         if period:
             _removed("get_period_duration", "No PV under DAE Diagnostics")
         else:
@@ -428,19 +434,23 @@ class StreamingDae(BaseDae):
     # counters
     # ------------------------------------------------------------------
 
-    def get_good_frames(self, period: bool = False) -> int:  # DONE
+    def get_good_frames(self, period: bool = False) -> int:
         if period:
             return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("goodframesperiod")))
         else:
             return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("goodframes")))
 
-    def get_raw_frames(self, period: bool = False) -> int:  # DONE
+    def get_raw_frames(self, period: bool = False) -> int:
         if period:
-            return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("rawframesperiod")))
+            frames = typing.cast(
+                npt.NDArray[np.float64],
+                self._get_pv_value(self._get_dae_pv_name("rawframesperiod"), use_numpy=True),
+            )
+            return int(frames[self.get_period() - 1])
         else:
             return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("rawframes")))
 
-    def get_uamps(self, period: bool = False) -> float:  # DONE
+    def get_uamps(self, period: bool = False) -> float:
         if period:
             return typing.cast(float, self._get_pv_value(self._get_dae_pv_name("uampsperiod")))
         else:
@@ -449,10 +459,10 @@ class StreamingDae(BaseDae):
     def get_total_uamps(self) -> float:
         _unavailable(_DIAGNOSTICS, "get_total_uamps")
 
-    def get_events(self) -> int:  # DONE
+    def get_events(self) -> int:
         return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("events")))
 
-    def get_mevents(self) -> float:  # DONE
+    def get_mevents(self) -> float:
         return typing.cast(float, self._get_pv_value(self._get_dae_pv_name("mevents")))
 
     def get_total_counts(self) -> int:
@@ -468,7 +478,7 @@ class StreamingDae(BaseDae):
         Returns:
             float: the count rate
         """
-        return typing.cast(float, self._get_pv_value(self._get_dae_pv_name("countrate")))  # DONE
+        return typing.cast(float, self._get_pv_value(self._get_dae_pv_name("countrate")))
 
     def get_beam_current(self) -> float:
         _unavailable(_DIAGNOSTICS, "get_beam_current")
@@ -479,7 +489,7 @@ class StreamingDae(BaseDae):
     def sum_all_spectra(self) -> int:
         _unavailable(_DIAGNOSTICS, "sum_all_spectra")
 
-    def get_eventmode_fraction(self) -> float:  # DONE
+    def get_eventmode_fraction(self) -> float:
         _removed(
             "get_eventmode_fraction",
             "the streaming DAE is event mode only, so this would always be 1.0.",
@@ -489,10 +499,10 @@ class StreamingDae(BaseDae):
     # periods
     # ------------------------------------------------------------------
 
-    def get_period(self) -> int:  # DONE
+    def get_period(self) -> int:
         return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("period")))
 
-    def set_period(self, period: int) -> None:  # DONE
+    def set_period(self, period: int) -> None:
         if self.get_run_state() not in (RunState.SETUP, RunState.PAUSED):
             raise ValueError("Cannot change period whilst running")
 
@@ -503,10 +513,10 @@ class StreamingDae(BaseDae):
                 f"The number must be between 1 and {self.get_num_periods()}."
             )
 
-    def get_num_periods(self) -> int:  # DONE
+    def get_num_periods(self) -> int:
         return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("numperiods")))
 
-    def get_period_type(self) -> str:  # DONE
+    def get_period_type(self) -> str:
         """
         Gets the period type.
 
@@ -515,7 +525,7 @@ class StreamingDae(BaseDae):
         """
         return PeriodType(self._get_pv_value(self._get_dae_pv_name("periodtype"), to_string=True))
 
-    def set_period_mode(self, mode: str) -> None:  # DONE
+    def set_period_mode(self, mode: str) -> None:
         """
         Sets the period mode for the DAE.
 
@@ -525,7 +535,7 @@ class StreamingDae(BaseDae):
         mode = PeriodType(mode)
         self._set_pv_value(self._get_dae_pv_name("periodtype_sp"), str(mode), wait=True)
 
-    def set_num_soft_periods(self, number: int) -> None:  # DONE
+    def set_num_soft_periods(self, number: int) -> None:
         """
         Sets the number of software periods for the DAE.
 
@@ -604,47 +614,23 @@ class StreamingDae(BaseDae):
             Sequence[str]: the veto names
         """
         raw = self._get_pv_value(self._get_dae_pv_name("veto_names"), to_string=True)
+
         if raw is None:
             return []
+
         if isinstance(raw, str):
             return [name.strip() for name in raw.split(",") if name.strip()]
+
         elif isinstance(raw, list):
             return [str(name).strip() for name in raw]
 
         raise ValueError("Veto names was not supplied in a format that is supported.")
 
     def get_hard_vetoes(self) -> Mapping[str, bool]:
-        """
-        Gets the vetoes currently applied on the streaming control board.
-
-        Returns:
-            Mapping[str, bool]: whether each veto is set in hardware
-        """
-        return {name: veto.applied_in_hardware for name, veto in self._get_vetoes().items()}
+        _unavailable("understanding of vetos", "get_hard_vetoes")
 
     def set_vetoes(self, vetoes: Mapping[str, VetoLevel | int]) -> None:
-        """
-        Sets the veto configuration.
-
-        Only the named vetoes are modified; the rest keep their current level.
-
-        Args:
-            vetoes: the veto levels to apply, keyed by name
-
-        Raises:
-            ValueError: if a veto name is not present in VETO:NAMES
-        """
-        names = self.get_veto_names()
-        levels = list(self._get_veto_levels())
-        levels.extend([VetoLevel.DISABLED] * (len(names) - len(levels)))
-
-        for name, level in vetoes.items():
-            if name not in names:
-                raise ValueError(f"Invalid veto name: {name}. Valid names are: {', '.join(names)}")
-            levels[names.index(name)] = int(VetoLevel(level))
-
-        self._set_pv_value(self._get_dae_pv_name("veto_sp"), levels, wait=True)
-        self.api.logger.log_info_msg(f"Vetoes set to: {dict(zip(names, levels))}")
+        _unavailable("understanding of vetos", "set_vetoes")
 
     def clear_vetoes(self) -> None:
         """
@@ -653,37 +639,7 @@ class StreamingDae(BaseDae):
         self.set_vetoes({name: VetoLevel.DISABLED for name in self.get_veto_names()})
 
     def change_vetos(self, **params: bool) -> None:
-        # params = {k.lower(): v for k, v in params.items()}
-        #
-        # valid_names = [name.lower() for name in self.get_veto_names()]
-        # unknown = [k for k in params if k != "clearall" and k not in valid_names]
-        # if unknown:
-        #     raise ValueError(
-        #         "Invalid veto name(s): {}. Valid names are: {}".format(
-        #             ", ".join(unknown), ", ".join(valid_names)
-        #         )
-        #     )
-        #
-        # not_bool = [k for k, v in params.items() if not isinstance(v, bool)]
-        # if not_bool:
-        #     raise ValueError(
-        #         "Vetoes must be set to True or False, "
-        #         "the following vetoes were incorrect: {}".format(" ".join(not_bool))
-        #     )
-        #
-        # # clearall is applied first so other keywords can re-enable vetoes.
-        # if params.pop("clearall", False):
-        #     self.clear_vetoes()
-        #
-        # if params:
-        #     name_lookup = {name.lower(): name for name in self.get_veto_names()}
-        #     self.set_vetoes(
-        #         {
-        #             name_lookup[k]: VetoLevel.HARD if v else VetoLevel.DISABLED
-        #             for k, v in params.items()
-        #         }
-        #     )
-        pass
+        _unavailable("understanding of vetos", "change_vetos")
 
     def set_fermi_veto(
         self, enable: bool | None = None, delay: float = 1.0, width: float = 1.0
@@ -896,6 +852,7 @@ class StreamingDae(BaseDae):
             "get_simulation_mode",
         )
 
+    @require_runstate([RunState.SETUP, RunState.PROCESSING])
     def set_simulation_mode(self, mode: bool) -> None:
         _unavailable(
             "streaming dae simulation mode",
@@ -914,6 +871,7 @@ class StreamingDae(BaseDae):
     def update_run(self) -> None:
         _removed("update_run", self._NO_CRPT)
 
+    @require_runstate([RunState.RUNNING, RunState.VETOING, RunState.WAITING, RunState.PAUSED])
     def store_run(self) -> None:
         _removed("store_run", self._NO_CRPT)
 
@@ -934,9 +892,6 @@ class StreamingDae(BaseDae):
 
     def post_snapshot_check(self, verbose: bool = False) -> None:
         _removed("post_snapshot_check", self._NO_CRPT)
-
-    def recover_run(self) -> None:
-        self._set_pv_value(self._get_dae_pv_name("recoverrun"), 1, wait=True)
 
     def post_recover_check(self, verbose: bool = False) -> None:
         _unavailable(_FILEWRITER, "post_recover_check")
@@ -975,30 +930,6 @@ class StreamingDae(BaseDae):
                 "expose an action PV that skips pre/post commands."
             )
 
-    def _get_veto_levels(self) -> Sequence[int]:
-        """
-        Reads the raw VETO:SP array.
-        """
-        levels = self._get_pv_value(self._get_dae_pv_name("veto_sp"))
-        if levels is None:
-            return []
-        if isinstance(levels, (int, float)):
-            return [int(levels)]
-        return [int(level) for level in typing.cast(Sequence[int], levels)]
-
-    def _is_paused(self) -> bool:
-        """
-        Determines whether the run is paused.
-
-        Pause is implemented as a software veto.
-        """
-        names = [name.lower() for name in self.get_veto_names()]
-        if PAUSE_VETO_NAME not in names:
-            return False
-        levels = self._get_veto_levels()
-        index = names.index(PAUSE_VETO_NAME)
-        return index < len(levels) and levels[index] != VetoLevel.DISABLED
-
     def test_clock_warning(self) -> None:
         """
         Warn the user they are using the test clock.
@@ -1031,7 +962,7 @@ class StreamingDae(BaseDae):
             name = self.inst_prefix + name
         return name
 
-    def _get_dae_pv_name(self, name: str, base: bool = False) -> str:
+    def _get_dae_pv_name(self, name: str) -> str:
         """
         Retrieves the full pv name of a DAE variable.
 
@@ -1042,10 +973,8 @@ class StreamingDae(BaseDae):
         Returns:
             string: the full PV name
         """
-        if base:
-            return self._prefix_pv_name(DAE_PVS_LOOKUP[name.lower()]) + "_"
-        else:
-            return self._prefix_pv_name(DAE_PVS_LOOKUP[name.lower()])
+
+        return self._prefix_pv_name(DAE_PVS_LOOKUP[name.lower()])
 
     def _get_pv_value(
         self, name: str, to_string: bool = False, use_numpy: bool | None = None
@@ -1074,28 +1003,6 @@ class StreamingDae(BaseDae):
             wait: whether to wait for it to be set before returning
         """
         self.api.set_pv_value(name, value, wait)
-
-    def _get_vetoes(self) -> Mapping[str, Veto]:
-        """
-        Gets the current veto configuration.
-
-        Returns:
-            Mapping[str, Veto]: vetoes keyed by name
-        """
-        names = self.get_veto_names()
-        levels = self._get_veto_levels()
-        hard = self._get_pv_value(self._get_dae_pv_name("veto_hard")) or []
-        hard = typing.cast(Sequence[int], hard)
-
-        return {
-            name: Veto(
-                name=name,
-                index=index,
-                level=VetoLevel(levels[index]) if index < len(levels) else VetoLevel.DISABLED,
-                applied_in_hardware=bool(hard[index]) if index < len(hard) else False,
-            )
-            for index, name in enumerate(names)
-        }
 
     def _print_verbose_messages(self) -> None:
         _unavailable("Verbose messages", "_print_verbose_messages")

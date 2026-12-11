@@ -205,7 +205,7 @@ class API(BaseAPI):
         self.inst_prefix = pv_prefix
         self.instrument_name = instrument
         self.machine_name = machine
-        self.dae = self.dae_tp(self, pv_prefix)
+        self.dae = Dae(self, pv_prefix)
 
         try:
             self.exp_data = GetExperimentData(machine)
