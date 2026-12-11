@@ -4,7 +4,6 @@ import json
 import typing
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import IntEnum, StrEnum
 from time import strftime
@@ -76,13 +75,6 @@ DAE_PVS_LOOKUP = {
 }
 
 
-# Name of the veto used internally to implement pause, as it appears in
-# VETO:NAMES. VETO:NAMES is populated from the IOC config file, so this
-# must match that config. If it does not appear, PAUSED cannot be
-# distinguished from RUNNING, and resume_run() will be unusable.
-PAUSE_VETO_NAME = "pause"
-
-
 class RunState(StrEnum):
     PROCESSING = "PROCESSING"
     SETUP = "SETUP"
@@ -118,14 +110,6 @@ class VetoLevel(IntEnum):
     DISABLED = 0
     SOFT = 1
     HARD = 2
-
-
-@dataclass(frozen=True, slots=True)
-class Veto:
-    name: str
-    index: int
-    level: VetoLevel
-    applied_in_hardware: bool
 
 
 def _unavailable(component: str, what: str) -> NoReturn:
