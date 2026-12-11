@@ -14,6 +14,10 @@ import numpy.typing as npt
 from ibex_non_ca_helpers.typing import PVValue
 
 from genie_python.genie_api_setup import __api as _genie_api
+from genie_python.genie_base_dae import BaseDae
+from genie_python.genie_dae import Dae as PlainDae
+from genie_python.genie_simulate_impl import Dae as SimDae
+from genie_python.genie_streaming_dae import StreamingDae
 
 os.environ["FROM_IBEX"] = str(False)
 
@@ -2605,3 +2609,35 @@ def set_dae_autosave_freq(freq: int) -> None:
     """
     assert _genie_api.dae is not None
     return _genie_api.dae.set_autosave_freq(freq)
+
+
+@usercommand
+@log_command_and_handle_exception
+def set_dae_interface_plain() -> None:
+    """Set the dae interface to normal."""
+    _genie_api.set_dae_interface(PlainDae)
+
+
+@usercommand
+@log_command_and_handle_exception
+def set_dae_interface_streaming() -> None:
+    """Set the dae interface to streaming."""
+    _genie_api.set_dae_interface(StreamingDae)
+
+
+@usercommand
+@log_command_and_handle_exception
+def set_dae_interface_simulate() -> None:
+    """Set the dae interface to simulate."""
+    _genie_api.set_dae_interface(SimDae)
+
+
+@usercommand
+@log_command_and_handle_exception
+def get_dae_interface() -> type[BaseDae]:
+    """Get the dae interface class.
+
+    Returns:
+        Class of the dae interface.
+    """
+    return _genie_api.get_dae_interface()

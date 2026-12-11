@@ -11,12 +11,15 @@ from typing import TYPE_CHECKING, Any
 
 from genie_python.block_names import BlockNames, BlockNamesManager
 from genie_python.channel_access_exceptions import UnableToConnectToPVException
+from genie_python.genie_base_api import BaseAPI
+from genie_python.genie_base_dae import BaseDae
 from genie_python.genie_blockserver import BlockServer
-from genie_python.genie_cachannel_wrapper import CaChannelWrapper as Wrapper
+from genie_python.genie_cachannel_wrapper import CaChannelWrapper
 from genie_python.genie_dae import Dae
 from genie_python.genie_experimental_data import GetExperimentData
 from genie_python.genie_logging import GenieLogger
 from genie_python.genie_logging import filter as logging_filter
+from genie_python.genie_p4p_wrapper import P4PWrapper
 from genie_python.genie_pre_post_cmd_manager import PrePostCmdManager
 from genie_python.genie_wait_for_move import WaitForMoveController
 from genie_python.genie_waitfor import WaitForController
@@ -46,12 +49,14 @@ BLOCK_NAMES = BlockNames()
 BLOCK_NAMES_MANAGER = BlockNamesManager(BLOCK_NAMES)
 
 
-class API:
+class API(BaseAPI):
     def __init__(
         self,
         pv_prefix: str,
         globs: dict[str, Any],
         environment_details: EnvironmentDetails | None = None,
+        wrapper: type[P4PWrapper] | type[CaChannelWrapper] | None = None,
+        dae: type[BaseDae] = Dae,
     ) -> None:
         """
         Constructor for the EPICS enabled API.
@@ -63,7 +68,8 @@ class API:
         """
         self.waitfor: WaitForController | None = None
         self.wait_for_move: WaitForMoveController | None = None
-        self.dae: Dae | None = None
+        self.dae: BaseDae | None = None
+        self.dae_tp = dae
         self.blockserver: BlockServer | None = None
         self.exp_data: GetExperimentData | None = None
         self.inst_prefix: str = ""
@@ -76,13 +82,14 @@ class API:
         self.logger = GenieLogger()
         self._sample_par_names_cache = None
         self._beamline_par_names_cache = None
+        self._wrapper = wrapper
 
         if environment_details is None:
             self._environment_details = EnvironmentDetails()
         else:
             self._environment_details = environment_details
 
-        Wrapper.error_log_func = self.logger.log_ca_msg
+        self.wrapper.error_log_func = self.logger.log_ca_msg
 
         # disable CA error messages to console from disconnected PVs
         import ctypes
@@ -97,13 +104,11 @@ class API:
         except Exception as e:
             print(f"Unable to disable CA console errors from {comdll}: {e}")
 
-    def get_instrument(self) -> str:
-        """
-        Gets the name of the local instrument (e.g. NDW1234, DEMO, EMMA-A)
+    @property
+    def wrapper(self) -> type[P4PWrapper] | type[CaChannelWrapper]:
+        return self._wrapper or CaChannelWrapper
 
-        Returns:
-            the name of the local instrument
-        """
+    def get_instrument(self) -> str:
         return self.instrument_name
 
     def get_instrument_py_name(self) -> str:
@@ -195,19 +200,6 @@ class API:
     def set_instrument(
         self, machine_identifier: str, globs: dict[str, Any], import_instrument_init: bool = True
     ) -> None:
-        """
-        Set the instrument being used by setting the PV prefix or by the
-        hostname if no prefix was passed.
-
-        Will do some checking to allow you to pass instrument names in so.
-
-        Args:
-            machine_identifier: should be the pv prefix but also accepts
-            instrument name; if none defaults to computer host name
-            globs: globals
-            import_instrument_init (bool): if True import the instrument init
-                                           from the config area; otherwise don't
-        """
         instrument, machine, pv_prefix = self._get_machine_details_from_identifier(
             machine_identifier
         )
@@ -265,9 +257,6 @@ class API:
         return f"{pv_prefix_prefix}:{self.instrument_name}:"
 
     def prefix_pv_name(self, name: str) -> str:
-        """
-        Adds the instrument prefix to the specified PV.
-        """
         return self.inst_prefix + name
 
     def init_instrument(
@@ -330,19 +319,6 @@ class API:
         attempts: int = 3,
         is_local: bool = False,
     ) -> None:
-        """
-        Set the PV to a value.
-
-        When setting a PV value this call should be used unless there is a special requirement.
-
-        Args:
-            name: the PV name
-            value: the value to set. If this is None, do nothing.
-            wait: wait for the value to be set before returning
-            is_local (bool, optional): whether to automatically prepend the
-                                       local inst prefix to the PV name
-            attempts: number of attempts to try to set the pv value
-        """
         if value is None:
             self.logger.log_info_msg(
                 f"set_pv_value called with name={name} value={value} wait={wait}"
@@ -355,7 +331,7 @@ class API:
 
         while True:
             try:
-                Wrapper.set_pv_value(name, value, wait=wait)
+                self.wrapper.set_pv_value(name, value, wait=wait)
                 return
             except Exception as e:
                 attempts -= 1
@@ -391,22 +367,6 @@ class API:
         is_local: bool = False,
         use_numpy: bool | None = None,
     ) -> "PVValue":
-        """
-        Get the current value of the PV.
-
-        When getting a PV value this call should be used unless there is a special requirement.
-
-        Args:
-            name: the PV name
-            to_string (bool, optional): whether to cast it to a string
-            attempts (int, optional): the number of times it tries to read the pv before
-                                      throwing an exception if it
-            can not
-            is_local (bool, optional): whether to automatically prepend the local inst prefix
-                                       to the PV name
-            use_numpy (None|boolean): True use numpy to return arrays, False return a list;
-                                      None for use the default
-        """
         if is_local and not name.startswith(self.inst_prefix):
             name = self.prefix_pv_name(name)
 
@@ -415,46 +375,21 @@ class API:
 
         while True:
             try:
-                return Wrapper.get_pv_value(name, to_string, use_numpy=use_numpy)
+                return self.wrapper.get_pv_value(name, to_string, use_numpy=use_numpy)
             except Exception:
                 attempts -= 1
                 if attempts < 1:
                     raise
 
     def pv_exists(self, name: str, fail_fast: bool = False, is_local: bool = False) -> bool:
-        """
-        See if the PV exists.
-
-        Args:
-            name (string): the name of the block
-            fail_fast (bool, optional): if True the function will not attempt to wait for
-                                        a disconnected PV
-            is_local (bool, optional): whether to automatically prepend the local inst prefix
-                                       to the PV name
-
-        Returns:
-            bool: True if the block exists
-        """
         if is_local and not name.startswith(self.inst_prefix):
             name = self.prefix_pv_name(name)
         if fail_fast:
-            return Wrapper.pv_exists(name, 0)
+            return self.wrapper.pv_exists(name, 0)
         else:
-            return Wrapper.pv_exists(name)
+            return self.wrapper.pv_exists(name)
 
     def connected_pvs_in_list(self, pv_list: list[str], is_local: bool = False) -> list[str]:
-        """
-        Checks whether the specified PVs are connected.
-
-        Args:
-            pv_list (list): the list of PVs to check
-            is_local (bool, optional): whether to automatically prepend the
-                                       local inst prefix to the PV names
-
-        Returns:
-            bool: True if all PVs are connected
-        """
-
         # do this with multiprocessing to speed up
         import multiprocessing.dummy as multiprocessing
 
@@ -475,16 +410,10 @@ class API:
         return connected_pv_list
 
     def reload_current_config(self) -> None:
-        """
-        Reload the current configuration.
-        """
         assert self.blockserver is not None
         self.blockserver.reload_current_config()
 
     def correct_blockname(self, name: str, add_prefix: bool = True) -> str:
-        """
-        Corrects the casing of the block.
-        """
         for true_block_name in self.get_block_names():
             if name.lower() == true_block_name.lower():
                 if add_prefix:
@@ -496,23 +425,9 @@ class API:
         return name
 
     def get_block_names(self) -> list[str]:
-        """
-        Gets a list of block names from the block name monitor.
-
-        Note: does not include the prefix
-        """
         return [name for name in BLOCK_NAMES.__dict__]
 
     def block_exists(self, name: str, fail_fast: bool = False) -> bool:
-        """
-        Checks whether the block exists.
-
-        Args:
-            name (string): the name of the block
-            fail_fast (bool): if True the function will not attempt to wait for a disconnected PV
-
-        Note: this is case insensitive
-        """
         return self.pv_exists(self.get_pv_from_block(name), fail_fast)
 
     def set_block_value(
@@ -524,9 +439,6 @@ class API:
         highlimit: float | None = None,
         wait: bool | None = False,
     ) -> None:
-        """
-        Sets a range of block values.
-        """
         # Run pre-command
         if wait is not None and runcontrol is not None:
             # Cannot set both at the same time
@@ -583,9 +495,6 @@ class API:
         return self.get_pv_value(self.get_pv_from_block(name), to_string, attempts)
 
     def set_multiple_blocks(self, names: list[str], values: list["PVValue"]) -> None:
-        """
-        Sets values for multiple blocks.
-        """
         # With LabVIEW we could set values then press go after all values are set
         # Not sure we are going to do something similar for EPICS
         temp = list(zip(names, values))
@@ -594,18 +503,6 @@ class API:
             self.set_block_value(name, value)
 
     def get_block_units(self, block_name: str) -> str | None:
-        """
-        Get the physical measurement units associated with a block name.
-
-        Parameters
-        ----------
-        block_name: name of the block
-
-        Returns
-        -------
-        units of the block
-        """
-
         pv_name = self.get_pv_from_block(block_name)
         if "." in pv_name:
             # Remove any headers
@@ -621,13 +518,13 @@ class API:
                 f"Current blocks are {self.get_block_names()}"
             )
 
-        field_type = Wrapper.dbf_type_to_string(Wrapper.get_chan(pv_name).field_type())
+        field_type = self.wrapper.dbf_type_to_string(self.wrapper.get_chan(pv_name).field_type())
 
         if field_type in ["DBF_STRING", "DBF_CHAR", "DBF_UCHAR", "DBF_ENUM"]:
             return None
         # Only return block units if PV field type is _not_ STRING, CHAR, UCHAR or ENUM
         # as they're unlikely to have .EGU fields
-        return typing.cast(str | None, Wrapper.get_pv_value(unit_name))
+        return typing.cast(str | None, self.wrapper.get_pv_value(unit_name))
 
     def _get_pars(
         self, pv_prefix_identifier: str, get_names_from_blockserver: Callable[[], Any]
@@ -654,9 +551,6 @@ class API:
         return ans
 
     def get_sample_pars(self) -> "_GetSampleParsReturn":
-        """
-        Get the current sample parameter values as a dictionary.
-        """
         assert self.blockserver is not None
         sample_pars = typing.cast(
             "_GetSampleParsReturn", self._get_pars("SAMPLE", self.blockserver.get_sample_par_names)
@@ -664,14 +558,6 @@ class API:
         return sample_pars
 
     def set_sample_par(self, name: str, value: "PVValue") -> None:
-        """
-        Set a new value for a sample parameter.
-
-        Args:
-            name: the name of the parameter to change
-            value: the new value
-        """
-
         assert self.blockserver is not None
         try:
             names = self.blockserver.get_sample_par_names()
@@ -689,23 +575,12 @@ class API:
         raise ValueError(f"Sample parameter {name} does not exist")
 
     def get_beamline_pars(self) -> "_GetbeamlineparsReturn":
-        """
-        Get the current beamline parameter values as a dictionary.
-        """
         assert self.blockserver is not None
         return typing.cast(
             "_GetbeamlineparsReturn", self._get_pars("BL", self.blockserver.get_beamline_par_names)
         )
 
     def set_beamline_par(self, name: str, value: "PVValue") -> None:
-        """
-        Set a new value for a beamline parameter.
-
-        Args:
-            name: the name of the parameter to change
-            value: the new value
-        """
-
         assert self.blockserver is not None
         try:
             names = self.blockserver.get_beamline_par_names()
@@ -722,15 +597,6 @@ class API:
         raise ValueError(f"Beamline parameter {name} does not exist")
 
     def get_runcontrol_settings(self, block_name: str) -> tuple["PVValue", "PVValue", "PVValue"]:
-        """
-        Gets the current run-control settings for a block.
-
-        Args:
-            block_name: the full pv of the block
-
-        Returns:
-            tuple: (enabled, low_limit, high_limit)
-        """
         try:
             block_pv = self.get_pv_from_block(block_name)
             enabled = self.get_pv_value(block_pv + RC_ENABLE) == "YES"
@@ -741,15 +607,6 @@ class API:
             return "UNKNOWN", "UNKNOWN", "UNKNOWN"
 
     def check_alarms(self, blocks: tuple[str, ...]) -> tuple[list[str], list[str], list[str]]:
-        """
-        Checks whether the specified blocks are in alarm.
-
-        Args:
-            blocks (list): the blocks to check
-
-        Returns:
-            list, list, list: the blocks in minor, major and invalid alarm
-        """
         alarm_states = self._get_fields_from_blocks(list(blocks), "SEVR", "alarm state")
         minor = [t[0] for t in alarm_states if t[1] == "MINOR"]
         major = [t[0] for t in alarm_states if t[1] == "MAJOR"]
@@ -757,16 +614,6 @@ class API:
         return minor, major, invalid
 
     def check_limit_violations(self, blocks: typing.Iterable[str]) -> list[str]:
-        """
-        Checks whether the specified blocks have soft limit violations.
-
-        Args:
-            blocks (iterable): the blocks to check
-
-        Returns:
-            list: the blocks which have soft limit violations
-        """
-
         violation_states = self._get_fields_from_blocks(list(blocks), "LVIO", "limit violation")
 
         return [t[0] for t in violation_states if t[1]]
@@ -791,16 +638,6 @@ class API:
         return field_values
 
     def get_pv_from_block(self, block_name: str) -> str:
-        """
-        Get the full gateway level PV name for a given block.
-
-        Args:
-        block_name (str): The name of a block
-
-        Returns:
-            pv_name (str): The pv name as a string
-
-        """
         return self.inst_prefix + self.block_prefix + block_name.upper()
 
     def _alert_http_request(
@@ -850,39 +687,18 @@ class API:
             print(f.read())
 
     def send_sms(self, phone_num: str, message: str) -> None:
-        """
-        Sends an SMS message to a phone number.
-
-        Args:
-            phone_num (string): The phone number to send the SMS to.
-            message (string): The message to send.
-        """
         try:
             self._alert_http_request(mobiles=phone_num, message=message)
         except Exception as e:
             raise OSError(f"Could not send SMS: {e}")
 
     def send_email(self, address: str, message: str) -> None:
-        """
-        Sends an email to a given address.
-
-        Args:
-            address (string): The email address to use.
-            message (string): The message to send.
-        """
         try:
             self._alert_http_request(emails=address, message=message)
         except Exception as e:
             raise OSError(f"Could not send email: {e}")
 
     def send_alert(self, message: str, inst: str | None) -> None:
-        """
-        Sends an alert message for a specified instrument.
-
-        Args:
-            message (string): The message to send.
-            inst (string): The instrument to generate an alert for.
-        """
         if inst is None:
             inst = self.instrument_name
         try:
@@ -891,32 +707,9 @@ class API:
             raise OSError(f"Could not send alert: {e}")
 
     def get_alarm_from_block(self, block: str) -> str:
-        """
-        Gets the alarm status from a single block
-
-        args:
-            block (str): the name of the block to get the alarm status of
-
-        returns:
-            (str) the alarm status as a string.
-            One of "NO_ALARM", "MINOR", "MAJOR", "INVALID", or "UNKNOWN" if the
-            alarm status could not be determined
-        """
-
         return self.get_pv_alarm(self.get_pv_from_block(block))
 
     def get_pv_alarm(self, pv_name: str) -> str:
-        """
-        Gets the alarm status of a pv.
-
-        args:
-            pv_name (str): the name of the pv to get the alarm status of
-
-        returns:
-            (str) the alarm status as a string.
-            One of "NO_ALARM", "MINOR", "MAJOR", "INVALID", or "UNKNOWN" if the
-            alarm status could not be determined
-        """
         try:
             alarm_val = self.get_pv_value(f"{remove_field_from_pv(pv_name)}.SEVR", to_string=True)
             return alarm_val
@@ -925,26 +718,6 @@ class API:
             return "UNKNOWN"
 
     def get_block_data(self, block: str, fail_fast: bool = False) -> "_CgetReturn":
-        """
-        Gets the useful values associated with a block.
-
-        The value will be None if the block is not "connected".
-
-        Args:
-            block (string): the name of the block
-            fail_fast (bool): if True the function will not attempt to wait for a disconnected PV
-
-        Returns
-            dict: details about about the block. Contains:
-                name - name of the block
-                value - value of the block
-                unit - physical units of the block
-                connected - True if connected; False otherwise
-                runcontrol - NO not in runcontrol, YES otherwise
-                lowlimit - run control low limit set
-                highlimit - run control high limit set
-                alarm - the alarm status of the block
-        """
         ans = OrderedDict()
         ans["connected"] = True
 
@@ -975,3 +748,10 @@ class API:
         ans["alarm"] = "UNKNOWN" if fail_fast_and_disconnected else self.get_alarm_from_block(block)
 
         return typing.cast("_CgetReturn", ans)
+
+    def set_dae_interface(self, dae_tp: type[BaseDae]) -> None:
+        self.dae_tp = dae_tp
+        self.dae = dae_tp(self, self.inst_prefix)
+
+    def get_dae_interface(self) -> type[BaseDae]:
+        return self.dae_tp
