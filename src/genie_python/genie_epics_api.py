@@ -746,5 +746,8 @@ class API(BaseAPI):
 
         return typing.cast("_CgetReturn", ans)
 
-    def swap_dae(self, dae_tp: type[BaseDae]) -> None:
+    def set_dae_interface(self, dae_tp: type[BaseDae]) -> None:
         self.dae = dae_tp(self, self.inst_prefix)
+
+    def get_dae_interface(self) -> type[BaseDae]:
+        return type(self.dae)
