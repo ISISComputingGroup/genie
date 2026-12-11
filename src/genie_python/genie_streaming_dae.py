@@ -29,14 +29,14 @@ _UDP_TO_KAFKA = "event_udp_to_kafka"
 
 DAE_PVS_LOOKUP = {
     # --- kafka_dae_control -------------------------------------------------
-    "beginrun": "KDAECTRL:BEGINRUN",
+    "beginrun": "KDAECTRL:BEGINRUNEX",
     "endrun": "KDAECTRL:ENDRUN",
     "pauserun": "KDAECTRL:PAUSERUN",
     "resumerun": "KDAECTRL:RESUMERUN",
+    "recoverrun": "KDAECTRL:RECOVERRUN",
     "abortrun": "KDAECTRL:ABORTRUN",
     "hwrunning": "KDAECTRL:HWRUNNING",
     "runnumber": "KDAECTRL:RUNNUMBER",
-    "irunnumber": "KDAECTRL:IRUNNUMBER",
     "period": "KDAECTRL:PERIOD",
     "period_sp": "KDAECTRL:PERIOD:SP",
     "numperiods": "KDAECTRL:NUMPERIODS",
@@ -53,8 +53,8 @@ DAE_PVS_LOOKUP = {
     "runduration": "KDAEDIAG:RUNDURATION",
     "goodframesperiod": "KDAEDIAG:GOODFRAMES_PD",
     "goodframes": "KDAEDIAG:GOODFRAMES",
-    "rawframesperiod": "KDAEDIAG:RAWFRAMES",
-    "rawframes": "KDAEDIAG:RAWFRAMES_PD",
+    "rawframesperiod": "KDAEDIAG:RAWFRAMES_PD",
+    "rawframes": "KDAEDIAG:RAWFRAMES",
     "uampsperiod": "KDAEDIAG:GOODUAH_PD",
     "uamps": "KDAEDIAG:GOODUAH",
     "events": "KDAEDIAG:EVENTS",
@@ -169,7 +169,7 @@ class StreamingDae:
         quiet: bool = False,
         paused: bool = False,
         prepost: bool = True,
-    ) -> None: 
+    ) -> None:
         """
         Starts a data collection run.
 
@@ -249,7 +249,7 @@ class StreamingDae:
         quiet: bool = False,
         immediate: bool = False,
         prepost: bool = True,
-    ) -> None: 
+    ) -> None:
         """
         End the current run.
 
@@ -292,10 +292,10 @@ class StreamingDae:
                 self.get_run_number(), strftime("%H:%M:%S %d/%m/%y ")
             )
         )
-        self._set_pv_value(self._get_dae_pv_name("abortrun", base=not prepost), 1, wait=True)
+        self._set_pv_value(self._get_dae_pv_name("abortrun"), 1, wait=True)
 
     @require_runstate([RunState.RUNNING, RunState.VETOING, RunState.WAITING, RunState.PAUSING])
-    def pause_run(self, immediate: bool = False, prepost: bool = True) -> None: 
+    def pause_run(self, immediate: bool = False, prepost: bool = True) -> None:
         """
         Pause the current run.
 
@@ -313,7 +313,7 @@ class StreamingDae:
         self._set_pv_value(self._get_dae_pv_name("pauserun"), 1, wait=True)
 
     @require_runstate([RunState.PAUSED])
-    def resume_run(self, prepost: bool = True) -> None: 
+    def resume_run(self, prepost: bool = True) -> None:
         """
         Resume the current run after it has been paused.
 
@@ -358,7 +358,7 @@ class StreamingDae:
     def post_resume_check(self, verbose: bool = False) -> None:
         pass
 
-    def set_verbose(self, verbose: bool) -> None: 
+    def set_verbose(self, verbose: bool) -> None:
         """
         Sets the verbosity of the DAE messages printed.
 
@@ -377,7 +377,7 @@ class StreamingDae:
     # state
     # ------------------------------------------------------------------
 
-    def get_run_state(self) -> str: 
+    def get_run_state(self) -> str:
         """
         Gets the current state of the DAE.
 
@@ -396,7 +396,7 @@ class StreamingDae:
         except OSError:
             raise OSError("get_run_state: could not get run state")
 
-    def in_transition(self) -> bool: 
+    def in_transition(self) -> bool:
         """
         Checks whether the DAE is in transition.
 
@@ -405,7 +405,7 @@ class StreamingDae:
         """
         return False
 
-    def is_changing(self) -> bool: 
+    def is_changing(self) -> bool:
         """
         Gets whether the DAE is in state changing mode.
 
@@ -414,7 +414,7 @@ class StreamingDae:
         """
         return False
 
-    def is_hardware_running(self) -> bool: 
+    def is_hardware_running(self) -> bool:
         """
         Gets whether the streaming hardware is running.
 
@@ -427,7 +427,7 @@ class StreamingDae:
     # run metadata
     # ------------------------------------------------------------------
 
-    def get_run_number(self) -> str: 
+    def get_run_number(self) -> str:
         """
         Gets the current run number.
 
@@ -448,7 +448,7 @@ class StreamingDae:
     def set_display_title(self, display_title: bool) -> None:
         _unavailable(_DIAGNOSTICS, "set_display_title")
 
-    def get_users(self) -> str: 
+    def get_users(self) -> str:
         """
         Gets the users for the current run.
 
@@ -464,7 +464,7 @@ class StreamingDae:
             return names_list[0]
         return "{} and {}".format(", ".join(names_list[:-1]), names_list[-1])
 
-    def set_users(self, users: str) -> None: 
+    def set_users(self, users: str) -> None:
         """
         Set the users for the current run.
 
@@ -480,7 +480,7 @@ class StreamingDae:
         )
         self.api.logger.log_info_msg(f"Users set to: {users}")
 
-    def get_rb_number(self) -> str: 
+    def get_rb_number(self) -> str:
         """
         Gets the RB number for the current run.
 
@@ -489,7 +489,7 @@ class StreamingDae:
         """
         return typing.cast(str, self._get_pv_value(self._get_dae_pv_name("rbnum")))
 
-    def set_rb_number(self, rbno: str) -> None: 
+    def set_rb_number(self, rbno: str) -> None:
         """
         Set the RB number for the current run.
 
@@ -499,7 +499,7 @@ class StreamingDae:
         self._set_pv_value(self._get_dae_pv_name("rbnum_sp"), rbno)
         self.api.logger.log_info_msg(f"Proposal number changed to: {rbno}")
 
-    def get_starttime(self) -> str: 
+    def get_starttime(self) -> str:
         """
         Gets the start time for the current run.
 
@@ -520,7 +520,7 @@ class StreamingDae:
             RunState.PAUSED,
         ]
     )
-    def get_time_since_begin(self, get_timedelta: bool) -> float | timedelta: 
+    def get_time_since_begin(self, get_timedelta: bool) -> float | timedelta:
         """
         Gets the time since start of the current run in seconds or in datetime
         Args:
@@ -543,7 +543,7 @@ class StreamingDae:
         else:
             return time_since_start.total_seconds()
 
-    def get_run_duration(self, period: bool = False) -> int: 
+    def get_run_duration(self, period: bool = False) -> int:
         """
         Gets either the total run duration or the period duration
 
@@ -562,7 +562,7 @@ class StreamingDae:
     # counters
     # ------------------------------------------------------------------
 
-    def get_good_frames(self, period: bool = False) -> int: 
+    def get_good_frames(self, period: bool = False) -> int:
         """
         Gets the current number of good frames.
 
@@ -577,7 +577,7 @@ class StreamingDae:
         else:
             return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("goodframes")))
 
-    def get_raw_frames(self, period: bool = False) -> int: 
+    def get_raw_frames(self, period: bool = False) -> int:
         """
         Gets the current number of raw frames.
 
@@ -588,11 +588,15 @@ class StreamingDae:
             int: the number of raw frames
         """
         if period:
-            return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("rawframesperiod")))
+            frames = typing.cast(
+                npt.NDArray[np.float64],
+                self._get_pv_value(self._get_dae_pv_name("rawframesperiod"), use_numpy=True),
+            )
+            return int(frames[self.get_period() - 1])
         else:
             return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("rawframes")))
 
-    def get_uamps(self, period: bool = False) -> float: 
+    def get_uamps(self, period: bool = False) -> float:
         """
         Returns the current number of micro-amp hours.
 
@@ -607,7 +611,7 @@ class StreamingDae:
     def get_total_uamps(self) -> float:
         _unavailable(_DIAGNOSTICS, "get_total_uamps")
 
-    def get_events(self) -> int: 
+    def get_events(self) -> int:
         """
         Gets the total number of events for all the detectors.
 
@@ -616,7 +620,7 @@ class StreamingDae:
         """
         return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("events")))
 
-    def get_mevents(self) -> float: 
+    def get_mevents(self) -> float:
         """
         Gets the total number of millions of events for all the detectors.
 
@@ -638,7 +642,7 @@ class StreamingDae:
         Returns:
             float: the count rate
         """
-        return typing.cast(float, self._get_pv_value(self._get_dae_pv_name("countrate"))) 
+        return typing.cast(float, self._get_pv_value(self._get_dae_pv_name("countrate")))
 
     def get_beam_current(self) -> float:
         _unavailable(_DIAGNOSTICS, "get_beam_current")
@@ -649,7 +653,7 @@ class StreamingDae:
     def sum_all_spectra(self) -> int:
         _unavailable(_DIAGNOSTICS, "sum_all_spectra")
 
-    def get_eventmode_fraction(self) -> float: 
+    def get_eventmode_fraction(self) -> float:
         _removed(
             "get_eventmode_fraction",
             "the streaming DAE is event mode only, so this would always be 1.0.",
@@ -659,7 +663,7 @@ class StreamingDae:
     # periods
     # ------------------------------------------------------------------
 
-    def get_period(self) -> int: 
+    def get_period(self) -> int:
         """
         Gets the current period number.
 
@@ -668,7 +672,7 @@ class StreamingDae:
         """
         return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("period")))
 
-    def set_period(self, period: int) -> None: 
+    def set_period(self, period: int) -> None:
         """
         Change to the specified period.
 
@@ -689,7 +693,7 @@ class StreamingDae:
                 f"The number must be between 1 and {self.get_num_periods()}."
             )
 
-    def get_num_periods(self) -> int: 
+    def get_num_periods(self) -> int:
         """
         Gets the number of periods.
 
@@ -698,7 +702,7 @@ class StreamingDae:
         """
         return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("numperiods")))
 
-    def get_period_type(self) -> str: 
+    def get_period_type(self) -> str:
         """
         Gets the period type.
 
@@ -707,7 +711,7 @@ class StreamingDae:
         """
         return PeriodType(self._get_pv_value(self._get_dae_pv_name("periodtype"), to_string=True))
 
-    def set_period_mode(self, mode: str) -> None: 
+    def set_period_mode(self, mode: str) -> None:
         """
         Sets the period mode for the DAE.
 
@@ -720,7 +724,7 @@ class StreamingDae:
         mode = PeriodType(mode)
         self._set_pv_value(self._get_dae_pv_name("periodtype_sp"), str(mode), wait=True)
 
-    def set_num_soft_periods(self, number: int) -> None: 
+    def set_num_soft_periods(self, number: int) -> None:
         """
         Sets the number of software periods for the DAE.
 
@@ -1204,7 +1208,7 @@ class StreamingDae:
             name = self.inst_prefix + name
         return name
 
-    def _get_dae_pv_name(self, name: str, base: bool = False) -> str:
+    def _get_dae_pv_name(self, name: str) -> str:
         """
         Retrieves the full pv name of a DAE variable.
 
@@ -1215,10 +1219,8 @@ class StreamingDae:
         Returns:
             string: the full PV name
         """
-        if base:
-            return self._prefix_pv_name(DAE_PVS_LOOKUP[name.lower()]) + "_"
-        else:
-            return self._prefix_pv_name(DAE_PVS_LOOKUP[name.lower()])
+
+        return self._prefix_pv_name(DAE_PVS_LOOKUP[name.lower()])
 
     def _get_pv_value(
         self, name: str, to_string: bool = False, use_numpy: bool | None = None
