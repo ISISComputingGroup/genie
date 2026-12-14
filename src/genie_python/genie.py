@@ -2665,8 +2665,9 @@ def set_ca_chan_wrapper() -> None:
 
 @usercommand
 @log_command_and_handle_exception
-def get_wrapper() -> type[Wrapper]:
+def get_wrapper() -> type[Wrapper] | None:
     """Get the wrapper class.
+
     Returns:
         Class of the wrapper.
     """
