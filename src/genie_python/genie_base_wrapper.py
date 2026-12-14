@@ -36,13 +36,18 @@ class Wrapper(ABC):
         """
         Set the PV to a value.
 
+        When getting a PV value this call should be used, unless there is a special requirement.
+
         Args:
-            name: The PV name.
+            name (string): The PV name.
             value: The value to set.
-            wait: Wait for the value to be set before returning.
-            timeout: How long to wait for the PV to connect etc.
-            safe_not_quick: True run all checks while setting the pv, False don't run checks
+            wait (bool, optional): Wait for the value to be set before returning.
+            timeout (optional): How long to wait for the PV to connect etc.
+            safe_not_quick (bool): True run all checks while setting the pv, False don't run checks
                 just write the value, e.g. disp check
+
+        Returns:
+            None.
         """
 
     @staticmethod
@@ -57,11 +62,14 @@ class Wrapper(ABC):
         Get the current value of the PV.
 
         Args:
-            name: The PV.
-            to_string: Whether to convert the value to a string.
-            timeout: How long to wait for the PV to connect etc.
-            use_numpy: True use numpy to return arrays, False return a list;
-                None for use the default
+            name (name): The PV.
+            to_string (bool, optional): Whether to convert the value to a string.
+            timeout (optional): How long to wait for the PV to connect etc.
+            use_numpy (None|boolean): True use numpy to return arrays, False return a list;
+            None for use the default
+
+        Returns:
+            The PV value.
         """
 
     @staticmethod
@@ -69,6 +77,10 @@ class Wrapper(ABC):
     def get_pv_timestamp(name: str, timeout: float = TIMEOUT) -> tuple[int, int]:
         """
         Get the timestamp of when the PV was last processed.
+
+        Args:
+            name (name): The PV.
+            timeout (optional): How long to wait for the PV to connect etc.
 
         Returns:
             tuple of: (seconds, nanoseconds)
@@ -81,8 +93,11 @@ class Wrapper(ABC):
         See if the PV exists.
 
         Args:
-            name: The PV name.
-            timeout: How long to wait for the PV to "appear".
+            name (string): The PV name.
+            timeout(optional): How long to wait for the PV to "appear".
+
+        Returns:
+            True if exists, otherwise False.
         """
 
     @staticmethod
@@ -96,9 +111,18 @@ class Wrapper(ABC):
     ) -> Callable[[], None]:
         """
         Add a callback to a pv which responds on a monitor (i.e. value change).
-
+        This currently only tested for numbers.
+        Args:
+            name: name of the pv
+            call_back_function: the callback function, arguments are value, alarm severity
+                (CaChannel._ca.AlarmSeverity), alarm status (CaChannel._ca.AlarmCondition)
+            link_alarm_on_disconnect: if set to True, a link alarm is sent with the last value
+                when the pv disconnects
+            to_string (bool, optional): Whether to convert the value to a string
+            use_numpy (bool, optional): True use numpy to return arrays,
+                 False return a list; None for use the default
         Returns:
-            function which cancels the monitor
+            unsubscribe event function
         """
 
     @staticmethod
@@ -112,15 +136,20 @@ class Wrapper(ABC):
     @abstractmethod
     def get_field_type_string(name: str) -> str:
         """
-        Get the DB field type of a PV as text, e.g. DBF_STRING, DBF_DOUBLE, DBF_ENUM.
+        Get the DB field type of a PV as text.
+
+        Args:
+            name: the PV name
+
+        Returns: DB field type as string, see dbf_type_to_string for valid values
         """
 
     @staticmethod
     @abstractmethod
     def disable_console_errors() -> None:
         """
-        Disable EPICS error messages to the console (e.g. from disconnected PVs). This must act on
-        the copy of the EPICS Com library used by this wrapper's client library.
+        Disable CA error messages to the console, using the Com library bundled with CaChannel
+        if there is one, otherwise the one found on the library search path.
         """
 
 

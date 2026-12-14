@@ -158,28 +158,11 @@ class CaChannelWrapper(Wrapper):
         timeout: float = TIMEOUT,
         safe_not_quick: bool = True,
     ) -> None:
-        """
-        Set the PV to a value.
-
-        When getting a PV value this call should be used, unless there is a special requirement.
-
-        Args:
-            name (string): The PV name.
-            value: The value to set.
-            wait (bool, optional): Wait for the value to be set before returning.
-            timeout (optional): How long to wait for the PV to connect etc.
-            safe_not_quick (bool): True run all checks while setting the pv, False don't run checks
-                just write the value, e.g. disp check
-
-        Returns:
-            None.
-
-        Raises:
-            UnableToConnectToPVException: If cannot connect to PV.
-            WriteAccessException: If write access is denied.
-            InvalidEnumStringException: If the PV is an enum and the string value supplied is not a
-            valid enum value.
-        """
+        # Raises:
+        #     UnableToConnectToPVException: If cannot connect to PV.
+        #     WriteAccessException: If write access is denied.
+        #     InvalidEnumStringException: If the PV is an enum and the string value supplied is not a
+        #     valid enum value.
         chan = CaChannelWrapper.get_chan(name)
         chan.setTimeout(timeout)
 
@@ -269,23 +252,10 @@ class CaChannelWrapper(Wrapper):
     def get_pv_value(
         name: str, to_string: bool = False, timeout: float = TIMEOUT, use_numpy: bool | None = None
     ) -> "PVValue":
-        """
-        Get the current value of the PV.
+        # Raises:
+        #     UnableToConnectToPVException: If cannot connect to PV.
+        #     ReadAccessException: If read access is denied.
 
-        Args:
-            name (name): The PV.
-            to_string (bool, optional): Whether to convert the value to a string.
-            timeout (optional): How long to wait for the PV to connect etc.
-            use_numpy (None|boolean): True use numpy to return arrays, False return a list;
-            None for use the default
-
-        Returns:
-            The PV value.
-
-        Raises:
-            UnableToConnectToPVException: If cannot connect to PV.
-            ReadAccessException: If read access is denied.
-        """
         chan = CaChannelWrapper.get_chan(name)
         chan.setTimeout(timeout)
         if not chan.read_access():
@@ -315,20 +285,9 @@ class CaChannelWrapper(Wrapper):
 
     @staticmethod
     def get_pv_timestamp(name: str, timeout: float = TIMEOUT) -> tuple[int, int]:
-        """
-        Get the timestamp of when the PV was last processed.
-
-        Args:
-            name (name): The PV.
-            timeout (optional): How long to wait for the PV to connect etc.
-
-        Returns:
-            tuple of: (seconds, nanoseconds)
-
-        Raises:
-            UnableToConnectToPVException: If cannot connect to PV.
-            ReadAccessException: If read access is denied.
-        """
+        # Raises:
+        #     UnableToConnectToPVException: If cannot connect to PV.
+        #     ReadAccessException: If read access is denied.
         chan = CaChannelWrapper.get_chan(name)
         chan.setTimeout(timeout)
         if not chan.read_access():
@@ -340,16 +299,6 @@ class CaChannelWrapper(Wrapper):
 
     @staticmethod
     def pv_exists(name: str, timeout: float = EXIST_TIMEOUT) -> bool:
-        """
-        See if the PV exists.
-
-        Args:
-            name (string): The PV name.
-            timeout(optional): How long to wait for the PV to "appear".
-
-        Returns:
-            True if exists, otherwise False.
-        """
         try:
             chan = CaChannelWrapper.get_chan(name, timeout)
             CaChannelWrapper.connect_to_pv(chan)
@@ -436,20 +385,6 @@ class CaChannelWrapper(Wrapper):
         to_string: bool = False,
         use_numpy: bool | None = None,
     ) -> Callable[[], None]:
-        """
-        Add a callback to a pv which responds on a monitor (i.e. value change).
-        This currently only tested for numbers.
-        Args:
-            name: name of the pv
-            call_back_function: the callback function, arguments are value, alarm severity
-                (CaChannel._ca.AlarmSeverity), alarm status (CaChannel._ca.AlarmCondition)
-            link_alarm_on_disconnect: if set to True, a link alarm is sent with the last value
-                when the pv disconnects
-            use_numpy (bool, optional): True use numpy to return arrays,
-                 False return a list; None for use the default
-        Returns:
-            unsubscribe event function
-        """
         from CaChannel import USE_NUMPY
 
         if use_numpy is None:
@@ -568,14 +503,6 @@ class CaChannelWrapper(Wrapper):
 
     @staticmethod
     def get_field_type_string(name: str) -> str:
-        """
-        Get the DB field type of a PV as text.
-
-        Args:
-            name: the PV name
-
-        Returns: DB field type as string, see dbf_type_to_string for valid values
-        """
         return CaChannelWrapper.dbf_type_to_string(CaChannelWrapper.get_chan(name).field_type())
 
     @staticmethod
