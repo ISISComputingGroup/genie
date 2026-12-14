@@ -161,7 +161,8 @@ class CaChannelWrapper(Wrapper):
         # Raises:
         #     UnableToConnectToPVException: If cannot connect to PV.
         #     WriteAccessException: If write access is denied.
-        #     InvalidEnumStringException: If the PV is an enum and the string value supplied is not a
+        #     InvalidEnumStringException: If the PV is an enum and the
+        #     string value supplied is not a
         #     valid enum value.
         chan = CaChannelWrapper.get_chan(name)
         chan.setTimeout(timeout)
