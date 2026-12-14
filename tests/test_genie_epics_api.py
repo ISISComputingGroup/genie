@@ -22,8 +22,8 @@ from hamcrest import assert_that, calling, is_, raises
 from parameterized import parameterized
 
 from genie_python.channel_access_exceptions import UnableToConnectToPVException
-from genie_python.genie_epics_api import API
 from genie_python.genie_base_wrapper import Wrapper
+from genie_python.genie_epics_api import API
 
 
 class TestEpicsApiSequence(unittest.TestCase):

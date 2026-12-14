@@ -13,13 +13,13 @@ from genie_python.block_names import BlockNames, BlockNamesManager
 from genie_python.channel_access_exceptions import UnableToConnectToPVException
 from genie_python.genie_base_api import BaseAPI
 from genie_python.genie_base_dae import BaseDae
+from genie_python.genie_base_wrapper import Wrapper, default_wrapper
 from genie_python.genie_blockserver import BlockServer
 from genie_python.genie_dae import Dae
 from genie_python.genie_experimental_data import GetExperimentData
 from genie_python.genie_logging import GenieLogger
 from genie_python.genie_logging import filter as logging_filter
 from genie_python.genie_pre_post_cmd_manager import PrePostCmdManager
-from genie_python.genie_base_wrapper import Wrapper, default_wrapper
 from genie_python.genie_wait_for_move import WaitForMoveController
 from genie_python.genie_waitfor import WaitForController
 from genie_python.utilities import (
