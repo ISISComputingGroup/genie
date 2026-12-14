@@ -15,18 +15,11 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 import numpy.typing as npt
 import psutil
-
-try:
-    from CaChannel._ca import AlarmCondition, AlarmSeverity
-except ImportError:
-    # Note: caffi dynamically added to dependencies by CaChannel if not using built backend.
-    from caffi.ca import AlarmCondition, AlarmSeverity  # type: ignore[reportMissingImports]
-
 from ibex_non_ca_helpers.typing import PVValue
 
 from genie_python.genie_base_dae import BaseDae
-from genie_python.genie_cachannel_wrapper import CaChannelWrapper
 from genie_python.genie_change_cache import ChangeCache
+from genie_python.genie_pv_wrapper import Wrapper, default_wrapper
 from genie_python.utilities import (
     compress_and_hex,
     dehex_and_decompress,
@@ -164,6 +157,14 @@ class Dae(BaseDae):
         # this is the default value to ensure dae settings are
         # written before returning, only changed for testing
         self.wait_for_completion_callback_dae_settings = True
+
+    @property
+    def _wrapper(self) -> type[Wrapper]:
+        """
+        The PV access wrapper in use by the api, falling back to the default if it has none.
+        """
+        wrapper = getattr(self.api, "wrapper", None)
+        return wrapper if wrapper is not None else default_wrapper()
 
     def _prefix_pv_name(self, name: str) -> str:
         """
@@ -345,19 +346,19 @@ class Dae(BaseDae):
         try:
 
             def callback_function(
-                message: str, severity: AlarmSeverity, status: AlarmCondition
+                message: "PVValue", severity: str | None, status: str | None
             ) -> None:
                 """
                 Args:
                     message: the error message from the DAE as character waveform
-                    severity: required by the CaChannelWrapper.add_monitor
-                    status: required by the CaChannelWrapper.add_monitor
+                    severity: required by the Wrapper.add_monitor
+                    status: required by the Wrapper.add_monitor
                 """
                 message = waveform_to_string(message)
                 if message:
                     print(f"ISISICP error: {message}")
 
-            _cancel_monitor_fn = CaChannelWrapper.add_monitor(
+            _cancel_monitor_fn = self._wrapper.add_monitor(
                 self._get_dae_pv_name("errormessage"), callback_function
             )
             # actually do begin

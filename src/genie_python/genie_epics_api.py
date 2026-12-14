@@ -14,13 +14,12 @@ from genie_python.channel_access_exceptions import UnableToConnectToPVException
 from genie_python.genie_base_api import BaseAPI
 from genie_python.genie_base_dae import BaseDae
 from genie_python.genie_blockserver import BlockServer
-from genie_python.genie_cachannel_wrapper import CaChannelWrapper
 from genie_python.genie_dae import Dae
 from genie_python.genie_experimental_data import GetExperimentData
 from genie_python.genie_logging import GenieLogger
 from genie_python.genie_logging import filter as logging_filter
-from genie_python.genie_p4p_wrapper import P4PWrapper
 from genie_python.genie_pre_post_cmd_manager import PrePostCmdManager
+from genie_python.genie_pv_wrapper import Wrapper, default_wrapper
 from genie_python.genie_wait_for_move import WaitForMoveController
 from genie_python.genie_waitfor import WaitForController
 from genie_python.utilities import (
@@ -55,7 +54,7 @@ class API(BaseAPI):
         pv_prefix: str,
         globs: dict[str, Any],
         environment_details: EnvironmentDetails | None = None,
-        wrapper: type[P4PWrapper] | type[CaChannelWrapper] | None = None,
+        wrapper: type[Wrapper] | None = None,
         dae: type[BaseDae] = Dae,
     ) -> None:
         """
@@ -65,6 +64,7 @@ class API(BaseAPI):
             pv_prefix: used for prefixing the PV and block names
             globs: globals
             environment_details: details of the computer environment
+            wrapper: the PV access wrapper to use; defaults to CaChannelWrapper
         """
         self.waitfor: WaitForController | None = None
         self.wait_for_move: WaitForMoveController | None = None
@@ -91,22 +91,11 @@ class API(BaseAPI):
 
         self.wrapper.error_log_func = self.logger.log_ca_msg
 
-        # disable CA error messages to console from disconnected PVs
-        import ctypes
-
-        if os.name == "nt":
-            comdll = "COM.DLL"
-        else:
-            comdll = "libCom.so"
-        try:
-            hcom = ctypes.cdll.LoadLibrary(comdll)
-            hcom.eltc(ctypes.c_int(0))
-        except Exception as e:
-            print(f"Unable to disable CA console errors from {comdll}: {e}")
+        self.wrapper.disable_console_errors()
 
     @property
-    def wrapper(self) -> type[P4PWrapper] | type[CaChannelWrapper]:
-        return self._wrapper or CaChannelWrapper
+    def wrapper(self) -> type[Wrapper]:
+        return self._wrapper or default_wrapper()
 
     def get_instrument(self) -> str:
         return self.instrument_name
@@ -221,7 +210,7 @@ class API(BaseAPI):
         self.wait_for_move = WaitForMoveController(self, pv_prefix + self.motion_suffix)
         self.waitfor = WaitForController(self)
         self.blockserver = BlockServer(self)
-        BLOCK_NAMES_MANAGER.update_prefix(pv_prefix)
+        BLOCK_NAMES_MANAGER.update_prefix(pv_prefix, self.wrapper)
 
         # Set instrument for logging purposes
         logging_filter.instrument = instrument
@@ -518,7 +507,7 @@ class API(BaseAPI):
                 f"Current blocks are {self.get_block_names()}"
             )
 
-        field_type = self.wrapper.dbf_type_to_string(self.wrapper.get_chan(pv_name).field_type())
+        field_type = self.wrapper.get_field_type_string(pv_name)
 
         if field_type in ["DBF_STRING", "DBF_CHAR", "DBF_UCHAR", "DBF_ENUM"]:
             return None

@@ -3,6 +3,7 @@ Wrapping of channel access in genie_python
 """
 
 import os
+import sys
 import threading
 from collections.abc import Callable
 from threading import Event
@@ -36,16 +37,15 @@ from .channel_access_exceptions import (
     UnableToConnectToPVException,
     WriteAccessException,
 )
+from .genie_pv_wrapper import EXIST_TIMEOUT, TIMEOUT, Wrapper, disable_com_console_errors
 from .utilities import waveform_to_string
 
-TIMEOUT = 15  # Default timeout for PV set/get
-EXIST_TIMEOUT = 3  # Separate smaller timeout for pv_exists() and searchw() operations
 CACHE = threading.local()
 CACHE_LOCK = threading.local()
 T = TypeVar("T")
 
 
-class CaChannelWrapper:
+class CaChannelWrapper(Wrapper):
     """
     Wrap CA Channel access to give utilities methods for access in one place
     """
@@ -565,3 +565,26 @@ class CaChannelWrapper:
             DBF_MENU, DBF_DEVICE, DBF_INLINK, DBF_OUTLINK, DBF_FWDLINK, DBF_NOACCESS
         """
         return dbf_type_to_text(typ)
+
+    @staticmethod
+    def get_field_type_string(name: str) -> str:
+        """
+        Get the DB field type of a PV as text.
+
+        Args:
+            name: the PV name
+
+        Returns: DB field type as string, see dbf_type_to_string for valid values
+        """
+        return CaChannelWrapper.dbf_type_to_string(CaChannelWrapper.get_chan(name).field_type())
+
+    @staticmethod
+    def disable_console_errors() -> None:
+        """
+        Disable CA error messages to the console, using the Com library bundled with CaChannel
+        if there is one, otherwise the one found on the library search path.
+        """
+        package_dir = os.path.dirname(os.path.abspath(sys.modules["CaChannel"].__file__ or ""))
+        com_lib = "Com.dll" if os.name == "nt" else "libCom.so"
+        bundled = os.path.join(package_dir, com_lib)
+        disable_com_console_errors(bundled if os.path.exists(bundled) else com_lib)
