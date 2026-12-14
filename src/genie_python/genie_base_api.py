@@ -2,6 +2,8 @@ from abc import ABCMeta, abstractmethod
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
+from genie_python.genie_base_wrapper import Wrapper
+
 if TYPE_CHECKING:
     from genie_python.genie import (
         PVValue,
@@ -364,3 +366,9 @@ class BaseAPI(metaclass=ABCMeta):
 
     @abstractmethod
     def get_dae_interface(self) -> "type[BaseDae]": ...
+
+    @abstractmethod
+    def set_wrapper(self, wrapper: "type[Wrapper]") -> None: ...
+
+    @abstractmethod
+    def get_wrapper(self) -> type[Wrapper] | None: ...

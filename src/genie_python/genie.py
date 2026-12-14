@@ -15,6 +15,7 @@ from ibex_non_ca_helpers.typing import PVValue
 
 from genie_python.genie_api_setup import __api as _genie_api
 from genie_python.genie_base_dae import BaseDae
+from genie_python.genie_base_wrapper import Wrapper
 from genie_python.genie_dae import Dae as PlainDae
 from genie_python.genie_simulate_impl import Dae as SimDae
 from genie_python.genie_streaming_dae import StreamingDae
@@ -2641,3 +2642,32 @@ def get_dae_interface() -> type[BaseDae]:
         Class of the dae interface.
     """
     return _genie_api.get_dae_interface()
+
+
+@usercommand
+@log_command_and_handle_exception
+def set_p4p_wrapper() -> None:
+    """Use the P4P wrapper."""
+    from genie_python.genie_p4p_wrapper import P4PWrapper
+
+    _genie_api.set_wrapper(P4PWrapper)
+
+
+@usercommand
+@log_command_and_handle_exception
+def set_ca_chan_wrapper() -> None:
+    """Use the CA channel wrapper."""
+
+    from genie_python.genie_cachannel_wrapper import CaChannelWrapper
+
+    _genie_api.set_wrapper(CaChannelWrapper)
+
+
+@usercommand
+@log_command_and_handle_exception
+def get_wrapper() -> type[Wrapper]:
+    """Get the wrapper class.
+    Returns:
+        Class of the wrapper.
+    """
+    return _genie_api.get_wrapper()

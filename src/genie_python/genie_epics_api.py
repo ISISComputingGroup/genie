@@ -744,3 +744,9 @@ class API(BaseAPI):
 
     def get_dae_interface(self) -> type[BaseDae]:
         return self.dae_tp
+
+    def set_wrapper(self, wrapper: type[Wrapper]) -> None:
+        self._wrapper = wrapper
+
+    def get_wrapper(self) -> type[Wrapper] | None:
+        return self.wrapper

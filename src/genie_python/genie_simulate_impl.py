@@ -13,6 +13,7 @@ import numpy.typing as npt
 
 from genie_python.genie_base_api import BaseAPI
 from genie_python.genie_base_dae import BaseDae
+from genie_python.genie_base_wrapper import Wrapper
 from genie_python.genie_logging import GenieLogger
 from genie_python.genie_pre_post_cmd_manager import PrePostCmdManager
 from genie_python.utilities import require_runstate
@@ -1139,3 +1140,9 @@ class API(BaseAPI):
 
     def get_dae_interface(self) -> type[BaseDae]:
         return type(self.dae)
+
+    def set_wrapper(self, wrapper: type[Wrapper]) -> None:
+        return
+
+    def get_wrapper(self) -> type[Wrapper] | None:
+        return None
