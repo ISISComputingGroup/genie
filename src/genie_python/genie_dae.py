@@ -19,7 +19,7 @@ from ibex_non_ca_helpers.typing import PVValue
 
 from genie_python.genie_base_dae import BaseDae
 from genie_python.genie_change_cache import ChangeCache
-from genie_python.genie_pv_wrapper import Wrapper, default_wrapper
+from genie_python.genie_base_wrapper import Wrapper, default_wrapper
 from genie_python.utilities import (
     compress_and_hex,
     dehex_and_decompress,

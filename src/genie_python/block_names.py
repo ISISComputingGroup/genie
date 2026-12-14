@@ -6,7 +6,7 @@ from ibex_non_ca_helpers.typing import PVValue
 
 from .channel_access_exceptions import UnableToConnectToPVException
 from .genie_blockserver import BLOCK_SERVER_PREFIX, PV_BLOCK_NAMES
-from .genie_pv_wrapper import Wrapper, default_wrapper
+from .genie_base_wrapper import Wrapper, default_wrapper
 from .utilities import dehex_decompress_and_dejson
 
 DELAY_BEFORE_RETRYING_BLOCK_NAMES_PV_ON_FAIL = 30.0

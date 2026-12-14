@@ -19,7 +19,7 @@ from genie_python.genie_experimental_data import GetExperimentData
 from genie_python.genie_logging import GenieLogger
 from genie_python.genie_logging import filter as logging_filter
 from genie_python.genie_pre_post_cmd_manager import PrePostCmdManager
-from genie_python.genie_pv_wrapper import Wrapper, default_wrapper
+from genie_python.genie_base_wrapper import Wrapper, default_wrapper
 from genie_python.genie_wait_for_move import WaitForMoveController
 from genie_python.genie_waitfor import WaitForController
 from genie_python.utilities import (

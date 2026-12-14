@@ -10,7 +10,7 @@ from p4p import Value
 from p4p.client.thread import Context, Subscription
 
 from .channel_access_exceptions import WriteAccessException
-from .genie_pv_wrapper import EXIST_TIMEOUT, TIMEOUT, Wrapper, disable_com_console_errors
+from .genie_base_wrapper import EXIST_TIMEOUT, TIMEOUT, Wrapper, disable_com_console_errors
 from .utilities import waveform_to_string
 
 CACHE = threading.local()
