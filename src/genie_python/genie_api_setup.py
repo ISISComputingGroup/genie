@@ -44,7 +44,7 @@ except Exception:
     if "MYPVPREFIX" in os.environ:
         my_pv_prefix = os.environ["MYPVPREFIX"]
 
-        # if instrument does datastreaming:
+        # todo if instrument does streaming:
         #    __api = API(my_pv_prefix, globals(), wrapper=P4PWrapper, dae=StreamingDae)
 
         __api = API(my_pv_prefix, globals())

@@ -1135,8 +1135,8 @@ class API(BaseAPI):
     def get_instrument_full_name(self) -> str:
         return socket.gethostname()
 
-    def set_dae_interface(self, dae_tp: type[BaseDae]) -> None:
-        self.dae = dae_tp(self, self.inst_prefix or "")
+    def set_dae_interface(self, dae: type[BaseDae]) -> None:
+        self.dae = dae(self, self.inst_prefix or "")
 
     def get_dae_interface(self) -> type[BaseDae]:
         return type(self.dae)

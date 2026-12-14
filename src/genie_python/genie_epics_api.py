@@ -65,11 +65,12 @@ class API(BaseAPI):
             globs: globals
             environment_details: details of the computer environment
             wrapper: the PV access wrapper to use; defaults to CaChannelWrapper
+            dae: The type of DAE to use; defaults to regular DAE.
         """
         self.waitfor: WaitForController | None = None
         self.wait_for_move: WaitForMoveController | None = None
         self.dae: BaseDae | None = None
-        self.dae_tp = dae
+        self._dae_tp = dae
         self.blockserver: BlockServer | None = None
         self.exp_data: GetExperimentData | None = None
         self.inst_prefix: str = ""
@@ -197,7 +198,7 @@ class API(BaseAPI):
         self.inst_prefix = pv_prefix
         self.instrument_name = instrument
         self.machine_name = machine
-        self.dae = Dae(self, pv_prefix)
+        self.dae = self._dae_tp(self, pv_prefix)
 
         try:
             self.exp_data = GetExperimentData(machine)
@@ -738,12 +739,12 @@ class API(BaseAPI):
 
         return typing.cast("_CgetReturn", ans)
 
-    def set_dae_interface(self, dae_tp: type[BaseDae]) -> None:
-        self.dae_tp = dae_tp
-        self.dae = dae_tp(self, self.inst_prefix)
+    def set_dae_interface(self, dae: type[BaseDae]) -> None:
+        self._dae_tp = dae
+        self.dae = dae(self, self.inst_prefix)
 
     def get_dae_interface(self) -> type[BaseDae]:
-        return self.dae_tp
+        return self._dae_tp
 
     def set_wrapper(self, wrapper: type[Wrapper]) -> None:
         self._wrapper = wrapper
