@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import typing
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from enum import IntEnum, StrEnum
@@ -19,8 +19,7 @@ if TYPE_CHECKING:
     from genie_python.genie_epics_api import API
 
 
-# Names of the components that must exist before the corresponding
-# methods below can be implemented.
+_CONTROL = "kafka_dae_control"
 _DIAGNOSTICS = "kafka_dae_diagnostics"
 _FILEWRITER = "the NeXus filewriter"
 _UDP_TO_KAFKA = "event_udp_to_kafka"
@@ -45,8 +44,6 @@ DAE_PVS_LOOKUP = {
     "timingsource": "KDAECTRL:DAETIMINGSOURCE",
     "timingsource_sp": "KDAECTRL:DAETIMINGSOURCE:SP",
     "veto_names": "KDAECTRL:VETO:NAMES",
-    "veto_sp": "KDAECTRL:VETO:SP",
-    "veto_hard": "KDAECTRL:VETO:HARD",
     # --- kafka_dae_diagnostics ----------------------------------------------
     "starttime": "KDAEDIAG:START_TIME",
     "runduration": "KDAEDIAG:RUNDURATION",
@@ -65,6 +62,7 @@ DAE_PVS_LOOKUP = {
     "getspectrum_y": "KDAEDIAG:SPEC:{:d}:{:d}:Y",
     "getspectrum_yc": "KDAEDIAG:SPEC:{:d}:{:d}:YC",
     "specdata": "KDAEDIAG:SPECDATA",
+    "specdata_size": "KDAEDIAG:SPECDATA.NORD",
     "runstate_str": "KDAEDIAG:RUNSTATE_STR",
     # --- experiment details -------------------------------------------------
     "rbnum": "ED:RBNUMBER",
@@ -90,11 +88,21 @@ class RunState(StrEnum):
 
 
 class PeriodType(StrEnum):
-    """Mirrors the PERIODTYPE PV. Numeric values are 0-3 in declaration order."""
+    """
+    Mirrors the PERIODTYPE PV, which exposes kafka_dae_control's PeriodMode by name.
+    """
 
     COMPUTER = "COMPUTER"
     LOOK_UP_TABLE = "LOOK_UP_TABLE"
     EXTERNAL = "EXTERNAL"
+    UNKNOWN = "UNKNOWN"
+
+
+_LEGACY_PERIOD_MODES = {
+    "soft": PeriodType.COMPUTER,
+    "int": PeriodType.LOOK_UP_TABLE,
+    "ext": PeriodType.EXTERNAL,
+}
 
 
 class TimingSource(StrEnum):
@@ -194,8 +202,8 @@ class StreamingDae:
 
         run_number = self.get_run_number()
         if not quiet:
-            if self.get_simulation_mode():
-                self.simulation_mode_warning()
+            # if self.get_simulation_mode(): Simulation mode does not exist so this will always fail
+            #     self.simulation_mode_warning()
             if self.get_timing_source() == TimingSource.INTERNAL_TEST_CLOCK:
                 self.test_clock_warning()
             print("** Beginning Run {} at {}".format(run_number, strftime("%H:%M:%S %d/%m/%y ")))
@@ -268,8 +276,11 @@ class StreamingDae:
     def abort_run(self, prepost: bool = True) -> None:
         """
         Abort the current run.
-            prepost - run pre and post commands [optional]
+
+        Args:
+            prepost: run pre- and post-commands [optional]
         """
+        self._check_prepost_supported(prepost)
         print(
             "** Aborting Run {} at {} "
             "(the run will not be saved, call g.recover() to undo this)".format(
@@ -340,6 +351,9 @@ class StreamingDae:
         pass
 
     def post_resume_check(self, verbose: bool = False) -> None:
+        pass
+
+    def post_recover_check(self, verbose: bool = False) -> None:
         pass
 
     def set_verbose(self, verbose: bool) -> None:
@@ -420,17 +434,19 @@ class StreamingDae:
         """
         return typing.cast(str, self._get_pv_value(self._get_dae_pv_name("runnumber")))
 
+    # The title is run metadata sent in the run start message, so it belongs
+    # to kafka_dae_control rather than diagnostics.
     def get_title(self) -> str:
-        _unavailable(_DIAGNOSTICS, "get_title")
+        _unavailable(_CONTROL, "get_title")
 
     def set_title(self, title: str) -> None:
-        _unavailable(_DIAGNOSTICS, "set_title")
+        _unavailable(_CONTROL, "set_title")
 
     def get_display_title(self) -> bool:
-        _unavailable(_DIAGNOSTICS, "get_display_title")
+        _unavailable(_CONTROL, "get_display_title")
 
     def set_display_title(self, display_title: bool) -> None:
-        _unavailable(_DIAGNOSTICS, "set_display_title")
+        _unavailable(_CONTROL, "set_display_title")
 
     def get_users(self) -> str:
         """
@@ -538,7 +554,7 @@ class StreamingDae:
             int: the run duration in seconds
         """
         if period:
-            _removed("get_period_duration", "No PV under DAE Diagnostics")
+            _unavailable(_DIAGNOSTICS, "get_run_duration(period=True)")
         else:
             return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("runduration")))
 
@@ -572,11 +588,7 @@ class StreamingDae:
             int: the number of raw frames
         """
         if period:
-            frames = typing.cast(
-                npt.NDArray[np.float64],
-                self._get_pv_value(self._get_dae_pv_name("rawframesperiod"), use_numpy=True),
-            )
-            return int(frames[self.get_period() - 1])
+            return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("rawframesperiod")))
         else:
             return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("rawframes")))
 
@@ -700,13 +712,18 @@ class StreamingDae:
         Sets the period mode for the DAE.
 
         Args:
-            mode: the mode to switch to
+            mode: a PeriodType, or one of the standard DAE names 'soft', 'int' or 'ext'
 
         Raises:
-            ValueError: if the mode is not a valid PeriodType
+            ValueError: if the mode is not a valid, settable PeriodType
         """
-        mode = PeriodType(mode)
-        self._set_pv_value(self._get_dae_pv_name("periodtype_sp"), str(mode), wait=True)
+        key = str(mode).strip()
+        period_type = _LEGACY_PERIOD_MODES.get(key.lower()) or PeriodType(key.upper())
+
+        if period_type == PeriodType.UNKNOWN:
+            raise ValueError("UNKNOWN is a readback-only period type and cannot be set")
+
+        self._set_pv_value(self._get_dae_pv_name("periodtype_sp"), str(period_type), wait=True)
 
     def set_num_soft_periods(self, number: int) -> None:
         """
@@ -730,7 +747,7 @@ class StreamingDae:
         self._set_pv_value(self._get_dae_pv_name("numperiods_sp"), int(number), wait=True)
 
     def get_period_seq(self) -> int:
-        _unavailable(_DIAGNOSTICS, "get_period_seq")
+        _unavailable(_CONTROL, "get_period_seq")
 
     def configure_hard_periods(
         self,
@@ -800,20 +817,14 @@ class StreamingDae:
 
         raise ValueError("Veto names was not supplied in a format that is supported.")
 
-    def get_hard_vetoes(self) -> Mapping[str, bool]:
-        _unavailable("understanding of vetos", "get_hard_vetoes")
-
-    def set_vetoes(self, vetoes: Mapping[str, VetoLevel | int]) -> None:
-        _unavailable("understanding of vetos", "set_vetoes")
-
     def clear_vetoes(self) -> None:
         """
         Disables all vetoes.
         """
-        self.set_vetoes({name: VetoLevel.DISABLED for name in self.get_veto_names()})
+        _unavailable(_CONTROL, "change_vetos")
 
     def change_vetos(self, **params: bool) -> None:
-        _unavailable("understanding of vetos", "change_vetos")
+        _unavailable(_CONTROL, "change_vetos")
 
     def set_fermi_veto(
         self, enable: bool | None = None, delay: float = 1.0, width: float = 1.0
@@ -855,7 +866,7 @@ class StreamingDae:
 
     def change_sync(self, source: str) -> None:
         """
-        Change the source the DAE uses for synchronisation.
+        Change the source the DAE uses for synchronization.
 
         Retained for compatibility with g.change_sync(); prefer
         set_timing_source().
@@ -914,26 +925,24 @@ class StreamingDae:
     def change_tables(
         self, wiring: str | None = None, detector: str | None = None, spectra: str | None = None
     ) -> None:
-        _removed(
-            "change_tables",
-            f"channel-to-pixel mapping now lives in {_UDP_TO_KAFKA}; "
-            "use set_detector_mapping() once available.",
-        )
+        _unavailable(_UDP_TO_KAFKA, "change_tables")
 
     def get_wiring_tables(self) -> list[str]:
-        _removed("get_wiring_tables", f"see {_UDP_TO_KAFKA} and get_detector_mapping().")
+        _unavailable(_UDP_TO_KAFKA, "get_wiring_tables")
 
     def get_spectra_tables(self) -> list[str]:
-        _removed("get_spectra_tables", f"see {_UDP_TO_KAFKA} and get_detector_mapping().")
+        _unavailable(_UDP_TO_KAFKA, "get_spectra_tables")
 
     def get_detector_tables(self) -> list[str]:
-        _removed("get_detector_tables", f"see {_UDP_TO_KAFKA} and get_detector_mapping().")
+        _unavailable(_UDP_TO_KAFKA, "get_detector_tables")
 
     def get_table_path(self, table_type: str) -> str:
-        _removed("get_table_path", f"see {_UDP_TO_KAFKA} and get_detector_mapping().")
+        _unavailable(_UDP_TO_KAFKA, "get_table_path")
 
     def get_period_files(self) -> list[str]:
-        _removed("get_period_files", "hardware period tables are not configurable by file.")
+        # PeriodType.LOOK_UP_TABLE exists, so a period table source may still be
+        # needed once configure_hard_periods(period_file=...) is supported.
+        _unavailable("a hardware period table PV", "get_period_files")
 
     # ------------------------------------------------------------------
     # binning
@@ -973,24 +982,10 @@ class StreamingDae:
     # ------------------------------------------------------------------
 
     def change_start(self) -> None:
-        """
-        Start a change operation.
-
-        Raises:
-            ValueError: if the run state is not SETUP
-        """
-        if self.get_run_state() != RunState.SETUP:
-            raise ValueError("Instrument must be in SETUP when changing settings!")
+        _unavailable(_UDP_TO_KAFKA, "change_start")
 
     def change_finish(self) -> None:
-        """
-        End a change operation.
-
-        Raises:
-            ValueError: if the run state is not SETUP
-        """
-        if self.get_run_state() != RunState.SETUP:
-            raise ValueError("Instrument must be in SETUP when changing settings!")
+        _unavailable(_UDP_TO_KAFKA, "change_finish")
 
     # ------------------------------------------------------------------
     # data
@@ -1048,8 +1043,86 @@ class StreamingDae:
 
     def integrate_spectrum(
         self, spectrum: int, period: int = 1, t_min: float | None = None, t_max: float | None = None
-    ) -> float:
-        _unavailable(_DIAGNOSTICS, "integrate_spectrum")
+    ) -> float | None:
+        """
+        Integrates the spectrum within the time period and returns neutron counts.
+
+        The underlying algorithm sums the counts from each bin, if a bin is split by the
+        time region then a proportional fraction of the count for that bin is used.
+
+        Args:
+            spectrum (int): the spectrum number
+            period (int, optional): the period
+            t_min (float, optional): time of flight to start from
+            t_max (float, optional): time of flight to finish at
+
+        Returns:
+            float: integral of the spectrum (neutron counts)
+        """
+        spectrum = self.get_spectrum(spectrum, period, False, use_numpy=True)
+        time = spectrum["time"]
+        count = spectrum["signal"]
+
+        if time is None or count is None:
+            return None
+
+        # Get index for first bin with data in (partial or not)
+        if t_min is None:
+            first_bin_included = 0
+            t_min = time[first_bin_included]
+        else:
+            if t_min < time[0]:
+                raise ValueError(
+                    f"Argument from_time, {t_min}, is less than lowest bin time, {time[0]}."
+                )
+            first_bin_included = time.searchsorted(t_min, side="left")
+
+        # Get index of highest bin from which all data is included
+        if t_max is None:
+            last_complete_bin = len(time) - 1
+            t_max = time[last_complete_bin]
+        else:
+            if t_max > time[-1]:
+                raise ValueError(
+                    f"Argument to_time, {t_max}, is greater than highest bin time, {time[-1]}."
+                )
+            last_complete_bin = time.searchsorted(t_max, side="left")
+
+        # Error check
+        if t_max < t_min:
+            raise ValueError("Time range is not valid, to_time is less than from_time.")
+
+        # Calculate extra counts from top bin if it is only a partial bin
+        if t_max != time[last_complete_bin]:
+            last_complete_bin -= 1
+
+            width = time[last_complete_bin + 1] - time[last_complete_bin]
+
+            partial_count_high = count[last_complete_bin]
+            partial_count_high *= (t_max - time[last_complete_bin]) / width
+
+        else:
+            partial_count_high = 0.0
+
+        # Calculate missing counts from the lowest bin that needs to be subtracted
+        # if this is a partial bin
+        if t_min != time[first_bin_included]:
+            first_bin_included -= 1
+            partial_count_low = count[first_bin_included]
+
+            width = time[first_bin_included + 1] - time[first_bin_included]
+            partial_count_low *= (t_min - time[first_bin_included]) / width
+
+        else:
+            partial_count_low = 0.0
+
+        # calculate sum from lowest bin with any counts in to hightest bin
+        # that is completely included
+        full_count = np.sum(count[first_bin_included:last_complete_bin])
+
+        # run sum of terms, note in the case that the high and low partials
+        # are in the same bin this still works
+        return full_count + partial_count_high - partial_count_low
 
     def get_spec_integrals(self) -> npt.NDArray[np.float64]:
         _unavailable(_DIAGNOSTICS, "get_spec_integrals")
@@ -1067,7 +1140,9 @@ class StreamingDae:
             npt.NDArray[np.float64],
             self._get_pv_value(self._get_dae_pv_name("specdata"), use_numpy=True),
         )
-        return data
+        spec_size = self._get_pv_value(self._get_dae_pv_name("specdata_size"))
+        assert isinstance(spec_size, (int, float))
+        return data[: int(spec_size)]
 
     # ------------------------------------------------------------------
     # simulation mode
@@ -1096,12 +1171,13 @@ class StreamingDae:
     # rather than AttributeError.
     # ------------------------------------------------------------------
 
-    _NO_CRPT = "there is no CRPT; data is written continuously from Kafka."
+    _NO_CRPT = (
+        "there is no Current Run Parameter Table (CRPT); data is written continuously from Kafka."
+    )
 
     def update_run(self) -> None:
         _removed("update_run", self._NO_CRPT)
 
-    @require_runstate([RunState.RUNNING, RunState.VETOING, RunState.WAITING, RunState.PAUSED])
     def store_run(self) -> None:
         _removed("store_run", self._NO_CRPT)
 
@@ -1117,14 +1193,12 @@ class StreamingDae:
     def post_update_store_check(self, verbose: bool = False) -> None:
         _removed("post_update_store_check", self._NO_CRPT)
 
+    # A snapshot of the data so far could be produced
     def snapshot_crpt(self, filename: str) -> None:
-        _removed("snapshot_crpt", self._NO_CRPT)
+        _unavailable(_FILEWRITER, "snapshot_crpt")
 
     def post_snapshot_check(self, verbose: bool = False) -> None:
-        _removed("post_snapshot_check", self._NO_CRPT)
-
-    def post_recover_check(self, verbose: bool = False) -> None:
-        _unavailable(_FILEWRITER, "post_recover_check")
+        _unavailable(_FILEWRITER, "post_snapshot_check")
 
     def get_autosave_freq(self) -> int | None:
         _removed("get_autosave_freq", self._NO_CRPT)
@@ -1133,7 +1207,7 @@ class StreamingDae:
         _removed("set_autosave_freq", self._NO_CRPT)
 
     def sum_all_dae_memory(self) -> int:
-        _removed("sum_all_dae_memory", "there is no DAE histogram memory.")
+        _removed("sum_all_dae_memory", "there is no DAE histogram memory; use sum_all_spectra().")
 
     def get_memory_used(self) -> int:
         _removed("get_memory_used", "there is no DAE histogram memory.")
@@ -1235,4 +1309,4 @@ class StreamingDae:
         self.api.set_pv_value(name, value, wait)
 
     def _print_verbose_messages(self) -> None:
-        _unavailable("Verbose messages", "_print_verbose_messages")
+        _unavailable(f"a message log PV on {_CONTROL}", "_print_verbose_messages")
