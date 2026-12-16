@@ -811,7 +811,9 @@ class StreamingDae(BaseDae):
             dict: all the spectrum data
         """
 
-        def _get_spectrum(name: str, use_numpy: bool | None) -> list[float] | npt.NDArray[np.float64]:
+        def _get_spectrum(
+            name: str, use_numpy: bool | None
+        ) -> list[float] | npt.NDArray[np.float64]:
             return typing.cast(
                 list[float] | npt.NDArray[np.float64],
                 self._get_pv_value(
