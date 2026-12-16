@@ -905,7 +905,7 @@ class Dae(BaseDae):
 
 class API(BaseAPI):
     def __init__(
-        self, pv_prefix: str, globs: dict[str, typing.Any], strict_block: bool = True
+        self, pv_prefix: str | None, globs: dict[str, typing.Any], strict_block: bool = True
     ) -> None:
         """
         Constructor for the simulated API.

@@ -53,7 +53,7 @@ DEFAULT_WRAPPER = default_wrapper()
 class API(BaseAPI):
     def __init__(
         self,
-        pv_prefix: str,
+        pv_prefix: str | None,
         globs: dict[str, Any],
         environment_details: EnvironmentDetails | None = None,
         wrapper: type[Wrapper] = DEFAULT_WRAPPER,

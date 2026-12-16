@@ -795,7 +795,7 @@ class StreamingDae(BaseDae):
     # ------------------------------------------------------------------
 
     def get_spectrum(
-        self, spectrum: int, period: int = 1, dist: bool = True, use_numpy: bool = False
+        self, spectrum: int, period: int = 1, dist: bool = True, use_numpy: bool | None = None
     ) -> _GetspectrumReturn:
         """
         Gets a spectrum from the DAE via a PV.
@@ -811,7 +811,7 @@ class StreamingDae(BaseDae):
             dict: all the spectrum data
         """
 
-        def _get_spectrum(name: str, use_numpy: bool) -> list[float] | npt.NDArray[np.float64]:
+        def _get_spectrum(name: str, use_numpy: bool | None) -> list[float] | npt.NDArray[np.float64]:
             return typing.cast(
                 list[float] | npt.NDArray[np.float64],
                 self._get_pv_value(

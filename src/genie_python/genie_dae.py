@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import typing
 import xml.etree.ElementTree as ET
 import zlib
 from binascii import hexlify
@@ -1536,9 +1537,9 @@ class Dae(BaseDae):
     def integrate_spectrum(
         self, spectrum: int, period: int = 1, t_min: float | None = None, t_max: float | None = None
     ) -> float | None:
-        spectrum = self.get_spectrum(spectrum, period, False, use_numpy=True)
-        time = spectrum["time"]
-        count = spectrum["signal"]
+        spectrum_data = self.get_spectrum(spectrum, period, False, use_numpy=True)
+        time = typing.cast(npt.NDArray[np.float64] | None, spectrum_data["time"])
+        count = typing.cast(npt.NDArray[np.float64] | None, spectrum_data["signal"])
 
         if time is None or count is None:
             return None
@@ -1564,6 +1565,12 @@ class Dae(BaseDae):
                     f"Argument to_time, {t_max}, is greater than highest bin time, {time[-1]}."
                 )
             last_complete_bin = time.searchsorted(t_max, side="left")
+
+        if not (t_max or t_min):
+            raise ValueError("t_max or t_min is None")
+
+        t_max = typing.cast(np.float64, t_max)
+        t_min = typing.cast(np.float64, t_min)
 
         # Error check
         if t_max < t_min:
