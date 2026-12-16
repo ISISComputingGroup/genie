@@ -47,6 +47,7 @@ RC_HIGH = ":RC:HIGH"
 BLOCK_NAMES = BlockNames()
 BLOCK_NAMES_MANAGER = BlockNamesManager(BLOCK_NAMES)
 
+
 class API(BaseAPI):
     def __init__(
         self,
