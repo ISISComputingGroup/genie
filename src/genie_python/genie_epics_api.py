@@ -47,16 +47,13 @@ RC_HIGH = ":RC:HIGH"
 BLOCK_NAMES = BlockNames()
 BLOCK_NAMES_MANAGER = BlockNamesManager(BLOCK_NAMES)
 
-DEFAULT_WRAPPER = default_wrapper()
-
-
 class API(BaseAPI):
     def __init__(
         self,
         pv_prefix: str | None,
         globs: dict[str, Any],
         environment_details: EnvironmentDetails | None = None,
-        wrapper: type[Wrapper] = DEFAULT_WRAPPER,
+        wrapper: type[Wrapper] | None = None,
         dae: type[BaseDae] = Dae,
     ) -> None:
         """
