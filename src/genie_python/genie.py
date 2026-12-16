@@ -14,6 +14,13 @@ import numpy.typing as npt
 from ibex_non_ca_helpers.typing import PVValue
 
 from genie_python.genie_api_setup import __api as _genie_api
+from genie_python.genie_base_dae import BaseDae
+from genie_python.genie_base_wrapper import Wrapper
+from genie_python.genie_cachannel_wrapper import CaChannelWrapper
+from genie_python.genie_dae import Dae as PlainDae
+from genie_python.genie_p4p_wrapper import P4PWrapper
+from genie_python.genie_simulate_impl import Dae as SimDae
+from genie_python.genie_streaming_dae import StreamingDae
 
 os.environ["FROM_IBEX"] = str(False)
 
@@ -2605,3 +2612,89 @@ def set_dae_autosave_freq(freq: int) -> None:
     """
     assert _genie_api.dae is not None
     return _genie_api.dae.set_autosave_freq(freq)
+
+
+@usercommand
+@log_command_and_handle_exception
+def set_dae_interface_plain() -> None:
+    """Set the dae interface to normal."""
+    _genie_api.set_dae_interface(PlainDae)
+
+
+@usercommand
+@log_command_and_handle_exception
+def set_dae_interface_streaming() -> None:
+    """Set the dae interface to streaming."""
+    _genie_api.set_dae_interface(StreamingDae)
+
+
+@usercommand
+@log_command_and_handle_exception
+def set_dae_interface_simulate() -> None:
+    """Set the dae interface to simulate."""
+    _genie_api.set_dae_interface(SimDae)
+
+
+@usercommand
+@log_command_and_handle_exception
+def get_dae_interface() -> type[BaseDae]:
+    """Get the dae interface class.
+
+    Returns:
+        Class of the dae interface.
+    """
+    return _genie_api.get_dae_interface()
+
+
+@usercommand
+@log_command_and_handle_exception
+def set_p4p_wrapper() -> None:
+    """Use the P4P wrapper."""
+    _genie_api.set_wrapper(P4PWrapper)
+
+
+@usercommand
+@log_command_and_handle_exception
+def set_ca_chan_wrapper() -> None:
+    """Use the CA channel wrapper."""
+    _genie_api.set_wrapper(CaChannelWrapper)
+
+
+@usercommand
+@log_command_and_handle_exception
+def get_wrapper() -> type[Wrapper] | None:
+    """Get the wrapper class.
+
+    Returns:
+        Class of the wrapper.
+    """
+    return _genie_api.get_wrapper()
+
+
+@usercommand
+@log_command_and_handle_exception
+def set_dae_wrapper(wrapper: type[Wrapper] | None) -> None:
+    """
+    Set the wrapper used by the DAE, independently of the wrapper used for everything else.
+
+    Args:
+        wrapper: the wrapper class for the DAE to use, e.g. P4PWrapper or CaChannelWrapper;
+            None to use the same wrapper as everything else.
+
+    Examples:
+        Talk to the DAE over PV access while everything else stays on channel access:
+
+        >>> set_dae_wrapper(P4PWrapper)
+    """
+    _genie_api.set_dae_wrapper(wrapper)
+
+
+@usercommand
+@log_command_and_handle_exception
+def get_dae_wrapper() -> type[Wrapper] | None:
+    """Get the wrapper class used by the DAE.
+
+    Returns:
+        Class of the wrapper used by the DAE.
+    """
+    return _genie_api.get_dae_wrapper()

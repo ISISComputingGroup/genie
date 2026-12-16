@@ -5,6 +5,7 @@ from threading import RLock, Timer
 from ibex_non_ca_helpers.typing import PVValue
 
 from .channel_access_exceptions import UnableToConnectToPVException
+from .genie_base_wrapper import Wrapper
 from .genie_blockserver import BLOCK_SERVER_PREFIX, PV_BLOCK_NAMES
 from .genie_cachannel_wrapper import CaChannelWrapper
 from .utilities import dehex_decompress_and_dejson
@@ -33,16 +34,20 @@ class BlockNamesManager:
         self._delay_before_retry_add_monitor = delay_before_retry_add_monitor
         self._timer = None
         self._pv_name = ""
-        # lock used to access _timer or _pv_name
+        self._wrapper: type[Wrapper] | None = None
         self.pv_name_lock = RLock()
 
-    def update_prefix(self, pv_prefix: str) -> None:
+    def update_prefix(self, pv_prefix: str, wrapper: type[Wrapper] | None = None) -> None:
         """
         Update the instrument prefix that the manager is using if it has changed
         :param pv_prefix: new pv prefix
+        :param wrapper: the PV access wrapper to use; if None keep the current one
+            (the default wrapper if none has been set)
         """
 
         with self.pv_name_lock:
+            if wrapper is not None:
+                self._wrapper = wrapper
             new_name = f"{pv_prefix}{BLOCK_SERVER_PREFIX}{PV_BLOCK_NAMES}"
             if new_name != self._pv_name:
                 self._pv_name = new_name
@@ -67,12 +72,13 @@ class BlockNamesManager:
 
             # Add new monitor if successful then record monitored pv and pull
             # first value, otherwise do nothing
+            wrapper = self._wrapper if self._wrapper is not None else CaChannelWrapper
             try:
-                self._cancel_monitor_fn = CaChannelWrapper.add_monitor(
+                self._cancel_monitor_fn = wrapper.add_monitor(
                     self._pv_name, self._update_block_names, to_string=True
                 )
                 self._update_block_names(
-                    CaChannelWrapper.get_pv_value(self._pv_name, to_string=True), "", ""
+                    wrapper.get_pv_value(self._pv_name, to_string=True), "", ""
                 )
             except UnableToConnectToPVException:
                 # Schedule next add monitor if needed; i.e. a old pv-prefix change
@@ -87,9 +93,9 @@ class BlockNamesManager:
         Update the block names from a pv
         Args:
             :param value: new value of block names pv
-            :param _(CaChannel._ca.AlarmSeverity): severity of any alarm
+            :param _: severity of any alarm
                 (not used but passed in by monitor)
-            :param _1(CaChannel._ca.AlarmCondition): status of the alarm
+            :param _1: status of the alarm
                 (not used but passed in by monitor)
         """
         # remove old blocks

@@ -423,11 +423,8 @@ class TestGenieDAE(unittest.TestCase):
         # clearall should not affect FIFO so none of the PVs should be set.
         func.assert_not_called()
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper.add_monitor")
-    def test_GIVEN_simulation_mode_AND_test_clock_WHEN_begin_run_THEN_user_is_warned(
-        self, mock_monitor: MagicMock
-    ):
-        mock_monitor.return_value = None
+    def test_GIVEN_simulation_mode_AND_test_clock_WHEN_begin_run_THEN_user_is_warned(self):
+        self.api.wrapper.add_monitor.return_value = None
         self.dae.api.get_pv_value = MagicMock(return_value="SETUP")
         self.dae.get_simulation_mode = MagicMock(return_value=True)
         self.dae.get_timing_source = MagicMock(return_value="Internal Test Clock")
@@ -441,11 +438,10 @@ class TestGenieDAE(unittest.TestCase):
         sim_mock_warning.assert_called_once()
         clock_mock_warning.assert_not_called()
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper.add_monitor")
     def test_GIVEN_in_test_clock_AND_not_in_simulation_mode_WHEN_begin_run_THEN_user_is_warned(
-        self, mock_monitor: MagicMock
+        self,
     ):
-        mock_monitor.return_value = None
+        self.api.wrapper.add_monitor.return_value = None
         self.dae.api.get_pv_value = MagicMock(return_value="SETUP")
         self.dae.get_simulation_mode = MagicMock(return_value=False)
         self.dae.get_timing_source = MagicMock(return_value="Internal Test Clock")
@@ -459,11 +455,8 @@ class TestGenieDAE(unittest.TestCase):
         sim_mock_warning.assert_not_called()
         clock_mock_warning.assert_called_once()
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper.add_monitor")
-    def test_GIVEN_simulation_mode_AND_not_test_clock_WHEN_begin_run_THEN_user_is_warned(
-        self, mock_monitor: MagicMock
-    ):
-        mock_monitor.return_value = None
+    def test_GIVEN_simulation_mode_AND_not_test_clock_WHEN_begin_run_THEN_user_is_warned(self):
+        self.api.wrapper.add_monitor.return_value = None
         self.dae.api.get_pv_value = MagicMock(return_value="SETUP")
         self.dae.get_simulation_mode = MagicMock(return_value=True)
         self.dae.get_timing_source = MagicMock(return_value="isis")
@@ -477,11 +470,10 @@ class TestGenieDAE(unittest.TestCase):
         sim_mock_warning.assert_called_once()
         clock_mock_warning.assert_not_called()
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper.add_monitor")
     def test_GIVEN_not_in_test_clock_not_in_simulation_mode_WHEN_begin_run_THEN_user_is_warned(
-        self, mock_monitor: MagicMock
+        self,
     ):
-        mock_monitor.return_value = None
+        self.api.wrapper.add_monitor.return_value = None
         self.dae.api.get_pv_value = MagicMock(return_value="SETUP")
         self.dae.get_simulation_mode = MagicMock(return_value=False)
         self.dae.get_timing_source = MagicMock(return_value="isis")
@@ -755,7 +747,7 @@ class TestGenieAndSimulateDAEParity(unittest.TestCase):
     def setUp(self):
         self.api = MagicMock()
         if self.simulation:
-            self.dae = SimDae()
+            self.dae = SimDae(self.api)
             self.change_cache = SimChangeCache()
             self.change_cache.wiring = WIRING_PATH
             self.change_cache.spectra = SPECTRA_PATH
@@ -772,11 +764,8 @@ class TestGenieAndSimulateDAEParity(unittest.TestCase):
         else:
             self.dae.api.get_pv_value = MagicMock(return_value=new_runstate)
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper.add_monitor")
-    def test_GIVEN_in_setup_state_WHEN_begin_run_called_THEN_no_exception_thrown(
-        self, mock_monitor: MagicMock
-    ):
-        mock_monitor.return_value = None
+    def test_GIVEN_in_setup_state_WHEN_begin_run_called_THEN_no_exception_thrown(self):
+        self.api.wrapper.add_monitor.return_value = None
         self.set_run_state("SETUP")
         self.dae.begin_run()
 

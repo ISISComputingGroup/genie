@@ -3,6 +3,7 @@ Wrapping of channel access in genie_python
 """
 
 import os
+import sys
 import threading
 from collections.abc import Callable
 from threading import Event
@@ -36,16 +37,15 @@ from .channel_access_exceptions import (
     UnableToConnectToPVException,
     WriteAccessException,
 )
+from .genie_base_wrapper import EXIST_TIMEOUT, TIMEOUT, Wrapper, disable_com_console_errors
 from .utilities import waveform_to_string
 
-TIMEOUT = 15  # Default timeout for PV set/get
-EXIST_TIMEOUT = 3  # Separate smaller timeout for pv_exists() and searchw() operations
 CACHE = threading.local()
 CACHE_LOCK = threading.local()
 T = TypeVar("T")
 
 
-class CaChannelWrapper:
+class CaChannelWrapper(Wrapper):
     """
     Wrap CA Channel access to give utilities methods for access in one place
     """
@@ -158,28 +158,12 @@ class CaChannelWrapper:
         timeout: float = TIMEOUT,
         safe_not_quick: bool = True,
     ) -> None:
-        """
-        Set the PV to a value.
-
-        When getting a PV value this call should be used, unless there is a special requirement.
-
-        Args:
-            name (string): The PV name.
-            value: The value to set.
-            wait (bool, optional): Wait for the value to be set before returning.
-            timeout (optional): How long to wait for the PV to connect etc.
-            safe_not_quick (bool): True run all checks while setting the pv, False don't run checks
-                just write the value, e.g. disp check
-
-        Returns:
-            None.
-
-        Raises:
-            UnableToConnectToPVException: If cannot connect to PV.
-            WriteAccessException: If write access is denied.
-            InvalidEnumStringException: If the PV is an enum and the string value supplied is not a
-            valid enum value.
-        """
+        # Raises:
+        #     UnableToConnectToPVException: If cannot connect to PV.
+        #     WriteAccessException: If write access is denied.
+        #     InvalidEnumStringException: If the PV is an enum and the
+        #     string value supplied is not a
+        #     valid enum value.
         chan = CaChannelWrapper.get_chan(name)
         chan.setTimeout(timeout)
 
@@ -269,23 +253,10 @@ class CaChannelWrapper:
     def get_pv_value(
         name: str, to_string: bool = False, timeout: float = TIMEOUT, use_numpy: bool | None = None
     ) -> "PVValue":
-        """
-        Get the current value of the PV.
+        # Raises:
+        #     UnableToConnectToPVException: If cannot connect to PV.
+        #     ReadAccessException: If read access is denied.
 
-        Args:
-            name (name): The PV.
-            to_string (bool, optional): Whether to convert the value to a string.
-            timeout (optional): How long to wait for the PV to connect etc.
-            use_numpy (None|boolean): True use numpy to return arrays, False return a list;
-            None for use the default
-
-        Returns:
-            The PV value.
-
-        Raises:
-            UnableToConnectToPVException: If cannot connect to PV.
-            ReadAccessException: If read access is denied.
-        """
         chan = CaChannelWrapper.get_chan(name)
         chan.setTimeout(timeout)
         if not chan.read_access():
@@ -315,20 +286,9 @@ class CaChannelWrapper:
 
     @staticmethod
     def get_pv_timestamp(name: str, timeout: float = TIMEOUT) -> tuple[int, int]:
-        """
-        Get the timestamp of when the PV was last processed.
-
-        Args:
-            name (name): The PV.
-            timeout (optional): How long to wait for the PV to connect etc.
-
-        Returns:
-            tuple of: (seconds, nanoseconds)
-
-        Raises:
-            UnableToConnectToPVException: If cannot connect to PV.
-            ReadAccessException: If read access is denied.
-        """
+        # Raises:
+        #     UnableToConnectToPVException: If cannot connect to PV.
+        #     ReadAccessException: If read access is denied.
         chan = CaChannelWrapper.get_chan(name)
         chan.setTimeout(timeout)
         if not chan.read_access():
@@ -340,16 +300,6 @@ class CaChannelWrapper:
 
     @staticmethod
     def pv_exists(name: str, timeout: float = EXIST_TIMEOUT) -> bool:
-        """
-        See if the PV exists.
-
-        Args:
-            name (string): The PV name.
-            timeout(optional): How long to wait for the PV to "appear".
-
-        Returns:
-            True if exists, otherwise False.
-        """
         try:
             chan = CaChannelWrapper.get_chan(name, timeout)
             CaChannelWrapper.connect_to_pv(chan)
@@ -436,20 +386,6 @@ class CaChannelWrapper:
         to_string: bool = False,
         use_numpy: bool | None = None,
     ) -> Callable[[], None]:
-        """
-        Add a callback to a pv which responds on a monitor (i.e. value change).
-        This currently only tested for numbers.
-        Args:
-            name: name of the pv
-            call_back_function: the callback function, arguments are value, alarm severity
-                (CaChannel._ca.AlarmSeverity), alarm status (CaChannel._ca.AlarmCondition)
-            link_alarm_on_disconnect: if set to True, a link alarm is sent with the last value
-                when the pv disconnects
-            use_numpy (bool, optional): True use numpy to return arrays,
-                 False return a list; None for use the default
-        Returns:
-            unsubscribe event function
-        """
         from CaChannel import USE_NUMPY
 
         if use_numpy is None:
@@ -565,3 +501,18 @@ class CaChannelWrapper:
             DBF_MENU, DBF_DEVICE, DBF_INLINK, DBF_OUTLINK, DBF_FWDLINK, DBF_NOACCESS
         """
         return dbf_type_to_text(typ)
+
+    @staticmethod
+    def get_field_type_string(name: str) -> str:
+        return CaChannelWrapper.dbf_type_to_string(CaChannelWrapper.get_chan(name).field_type())
+
+    @staticmethod
+    def disable_console_errors() -> None:
+        """
+        Disable CA error messages to the console, using the Com library bundled with CaChannel
+        if there is one, otherwise the one found on the library search path.
+        """
+        package_dir = os.path.dirname(os.path.abspath(sys.modules["CaChannel"].__file__ or ""))
+        com_lib = "Com.dll" if os.name == "nt" else "libCom.so"
+        bundled = os.path.join(package_dir, com_lib)
+        disable_com_console_errors(bundled if os.path.exists(bundled) else com_lib)

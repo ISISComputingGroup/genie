@@ -43,10 +43,15 @@ except Exception:
     my_pv_prefix = None
     if "MYPVPREFIX" in os.environ:
         my_pv_prefix = os.environ["MYPVPREFIX"]
-        __api = API(my_pv_prefix, globals())
+
     else:
         print("No instrument specified - loading local instrument")
-        __api = API(None, globals())
+
+    # todo if instrument does streaming:
+    #   from genie_python.genie_p4p_wrapper import P4PWrapper
+    #    __api = API(my_pv_prefix, globals(), dae=StreamingDae, dae_wrapper=P4PWrapper)
+    # else:
+    __api = API(my_pv_prefix, globals())
 
 
 # END INITIALISATION CODE

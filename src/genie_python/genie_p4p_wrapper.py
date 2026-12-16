@@ -10,17 +10,31 @@ from p4p import Value
 from p4p.client.thread import Context, Subscription
 
 from .channel_access_exceptions import WriteAccessException
+from .genie_base_wrapper import EXIST_TIMEOUT, TIMEOUT, Wrapper, disable_com_console_errors
 from .utilities import waveform_to_string
 
-TIMEOUT = 15  # Default timeout for PV set/get
-EXIST_TIMEOUT = 3  # Separate smaller timeout for pv_exists() and searchw() operations
 CACHE = threading.local()
 CACHE_LOCK = threading.local()
 
+# Map of p4p type codes to the equivalent EPICS DB field type names
+_P4P_TYPE_CODE_TO_DBF = {
+    "?": "DBF_UCHAR",
+    "s": "DBF_STRING",
+    "b": "DBF_CHAR",
+    "B": "DBF_UCHAR",
+    "h": "DBF_SHORT",
+    "H": "DBF_USHORT",
+    "i": "DBF_LONG",
+    "I": "DBF_ULONG",
+    "l": "DBF_INT64",
+    "L": "DBF_UINT64",
+    "f": "DBF_FLOAT",
+    "d": "DBF_DOUBLE",
+}
 
-class P4PWrapper:
+
+class P4PWrapper(Wrapper):
     context: Context | None = None
-    error_log_function: Callable[[str], None] | None = None
 
     # noinspection PyPep8Naming
     @staticmethod
@@ -30,9 +44,9 @@ class P4PWrapper:
         Args:
             message: message to log
         """
-        if P4PWrapper.error_log_function is not None:
+        if P4PWrapper.error_log_func is not None:
             try:
-                P4PWrapper.error_log_function(message)
+                P4PWrapper.error_log_func(message)
             except Exception:
                 pass
         else:
@@ -52,7 +66,7 @@ class P4PWrapper:
         context.put(name, value, timeout=timeout, wait=wait)
 
     @staticmethod
-    def clear_monitor(name: str, timeout: float) -> None:
+    def clear_monitor(name: str, timeout: float = EXIST_TIMEOUT) -> None:
         try:
             lock = CACHE_LOCK.lock
         except AttributeError:
@@ -66,12 +80,7 @@ class P4PWrapper:
                 return
 
     @staticmethod
-    def get_pv_value(
-        name: str,
-        to_string: bool = False,
-        timeout: float = TIMEOUT,
-        use_numpy: bool | None = None,
-    ) -> "PVValue":
+    def _get_value(name: str, timeout: float) -> Value:
         context = P4PWrapper.get_context()
         output = context.get(name, timeout=timeout)
         if isinstance(output, Exception):
@@ -81,8 +90,16 @@ class P4PWrapper:
         # to a list of names. This should be replaced by proper handling for [Value] and [Exception]
         # In a non-minimal/equivalent to CaChannel implementation.
         assert isinstance(output, Value)
+        return output
 
-        val = output.value
+    @staticmethod
+    def get_pv_value(
+        name: str,
+        to_string: bool = False,
+        timeout: float = TIMEOUT,
+        use_numpy: bool | None = None,
+    ) -> "PVValue":
+        val = P4PWrapper._get_value(name, timeout).value
 
         # If it's still a Value type then it's an Enum, so get the index or choice.
         if isinstance(val, Value):
@@ -94,21 +111,29 @@ class P4PWrapper:
 
     @staticmethod
     def get_pv_timestamp(name: str, timeout: float = TIMEOUT) -> tuple[int, int]:
-        context = P4PWrapper.get_context()
-        output = context.get(name, timeout=timeout)
-        if isinstance(output, Exception):
-            raise output
-
-        # Required to convince pyright the type won't be [Exception] which is only a valid response
-        # to a list of names. This should be replaced by proper handling for [Value] and [Exception]
-        # In a non-minimal/equivalent to CaChannel implementation.
-        assert isinstance(output, Value)
-
-        time = output.timeStamp
+        time = P4PWrapper._get_value(name, timeout).timeStamp
         return time.get("secondsPastEpoch"), time.get("nanoseconds")
 
     @staticmethod
-    def pv_exists(name: str, timeout: float) -> bool:
+    def get_field_type_string(name: str) -> str:
+        value_type = P4PWrapper._get_value(name, TIMEOUT).type()["value"]
+
+        if not isinstance(value_type, str):
+            return "DBF_ENUM"
+
+        return _P4P_TYPE_CODE_TO_DBF.get(value_type.lstrip("a"), "DBF_NOACCESS")
+
+    @staticmethod
+    def disable_console_errors() -> None:
+        """
+        Disable EPICS error messages to the console, using the Com library from epicscorelibs.
+        """
+        from epicscorelibs.path import get_lib
+
+        disable_com_console_errors(get_lib("Com"))
+
+    @staticmethod
+    def pv_exists(name: str, timeout: float = EXIST_TIMEOUT) -> bool:
         try:
             P4PWrapper.get_pv_value(name, timeout=timeout)
             return True
@@ -122,7 +147,7 @@ class P4PWrapper:
         link_alarm_on_disconnect: bool = True,
         to_string: bool = False,
         use_numpy: bool | None = None,
-    ) -> Subscription:
+    ) -> Callable[[], None]:
         def _process_call_back(response: Value | Exception) -> None:
             if isinstance(response, Exception):
                 P4PWrapper._log_error(str(response))
@@ -146,7 +171,9 @@ class P4PWrapper:
             )
 
         context = P4PWrapper.get_context()
-        subscription = context.monitor(name, _process_call_back, notify_disconnect=True)
+        subscription: Subscription = context.monitor(
+            name, _process_call_back, notify_disconnect=True
+        )
 
         # Add to a dict of subscriptions to reproduce ability to close a monitor by its name.
         try:
@@ -158,8 +185,8 @@ class P4PWrapper:
                 subscriptions = CACHE.subscriptions
                 subscriptions.update({name: subscription})
             except AttributeError:
-                CACHE.subscriptions = {name: Subscription}
-        return subscription
+                CACHE.subscriptions = {name: subscription}
+        return subscription.close
 
     @staticmethod
     def get_context(autowrap: bool = False) -> Context:
