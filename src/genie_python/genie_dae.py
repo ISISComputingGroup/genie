@@ -1535,7 +1535,7 @@ class Dae(BaseDae):
 
     def integrate_spectrum(
         self, spectrum: int, period: int = 1, t_min: float | None = None, t_max: float | None = None
-    ) -> float| None:
+    ) -> float | None:
         spectrum = self.get_spectrum(spectrum, period, False, use_numpy=True)
         time = spectrum["time"]
         count = spectrum["signal"]
