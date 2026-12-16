@@ -62,6 +62,7 @@ class BaseAPI(metaclass=ABCMeta):
         wait: bool = False,
         attempts: int = 3,
         is_local: bool = False,
+        wrapper: "type[Wrapper] | None" = None,
     ) -> None:
         """
         Set the PV to a value.
@@ -75,6 +76,7 @@ class BaseAPI(metaclass=ABCMeta):
             is_local (bool, optional): whether to automatically prepend the
                                        local inst prefix to the PV name
             attempts: number of attempts to try to set the pv value
+            wrapper: the PV access wrapper to use; None for the API's wrapper
         """
 
     @abstractmethod
@@ -85,6 +87,7 @@ class BaseAPI(metaclass=ABCMeta):
         attempts: int = 3,
         is_local: bool = False,
         use_numpy: bool | None = None,
+        wrapper: "type[Wrapper] | None" = None,
     ) -> "PVValue":
         """
         Get the current value of the PV.
@@ -101,10 +104,17 @@ class BaseAPI(metaclass=ABCMeta):
                                        to the PV name
             use_numpy (None|boolean): True use numpy to return arrays, False return a list;
                                       None for use the default
+            wrapper: the PV access wrapper to use; None for the API's wrapper
         """
 
     @abstractmethod
-    def pv_exists(self, name: str, fail_fast: bool = False, is_local: bool = False) -> bool:
+    def pv_exists(
+        self,
+        name: str,
+        fail_fast: bool = False,
+        is_local: bool = False,
+        wrapper: "type[Wrapper] | None" = None,
+    ) -> bool:
         """
         See if the PV exists.
 
@@ -114,6 +124,7 @@ class BaseAPI(metaclass=ABCMeta):
                                         a disconnected PV
             is_local (bool, optional): whether to automatically prepend the local inst prefix
                                        to the PV name
+            wrapper: the PV access wrapper to use; None for the API's wrapper
 
         Returns:
             bool: True if the block exists
@@ -325,12 +336,13 @@ class BaseAPI(metaclass=ABCMeta):
         """
 
     @abstractmethod
-    def get_pv_alarm(self, pv_name: str) -> str:
+    def get_pv_alarm(self, pv_name: str, wrapper: "type[Wrapper] | None" = None) -> str:
         """
         Gets the alarm status of a pv.
 
         args:
             pv_name (str): the name of the pv to get the alarm status of
+            wrapper: the PV access wrapper to use; None for the API's wrapper
 
         returns:
             (str) the alarm status as a string.
@@ -372,3 +384,19 @@ class BaseAPI(metaclass=ABCMeta):
 
     @abstractmethod
     def get_wrapper(self) -> type[Wrapper] | None: ...
+
+    @abstractmethod
+    def set_dae_wrapper(self, wrapper: "type[Wrapper] | None") -> None:
+        """
+        Set the wrapper used by the DAE, independently of the API's wrapper.
+
+        Args:
+            wrapper: the wrapper for the DAE to use; None to use the API's wrapper
+        """
+
+    @abstractmethod
+    def get_dae_wrapper(self) -> type[Wrapper] | None:
+        """
+        Returns:
+            the wrapper used by the DAE
+        """

@@ -955,6 +955,7 @@ class API(BaseAPI):
         wait: bool = False,
         attempts: int = 3,
         is_local: bool = False,
+        wrapper: type[Wrapper] | None = None,
     ) -> None:
         if is_local:
             name = self.prefix_pv_name(name)
@@ -967,6 +968,7 @@ class API(BaseAPI):
         attempts: int = 3,
         is_local: bool = False,
         use_numpy: bool | None = None,
+        wrapper: type[Wrapper] | None = None,
     ) -> "PVValue":
         if is_local:
             name = self.prefix_pv_name(name)
@@ -976,7 +978,13 @@ class API(BaseAPI):
         )
         return None
 
-    def pv_exists(self, name: str, fail_fast: bool = False, is_local: bool = False) -> bool:
+    def pv_exists(
+        self,
+        name: str,
+        fail_fast: bool = False,
+        is_local: bool = False,
+        wrapper: type[Wrapper] | None = None,
+    ) -> bool:
         return True
 
     def connected_pvs_in_list(self, pv_list: list[str], is_local: bool = False) -> list[str]:
@@ -1126,7 +1134,7 @@ class API(BaseAPI):
     def get_alarm_from_block(self, block: str) -> str:
         return "NO_ALARM"
 
-    def get_pv_alarm(self, pv_name: str) -> str:
+    def get_pv_alarm(self, pv_name: str, wrapper: type[Wrapper] | None = None) -> str:
         return "NO_ALARM"
 
     def get_block_units(self, block_name: str) -> str | None:
@@ -1145,4 +1153,10 @@ class API(BaseAPI):
         return
 
     def get_wrapper(self) -> type[Wrapper] | None:
+        return None
+
+    def set_dae_wrapper(self, wrapper: type[Wrapper] | None) -> None:
+        return
+
+    def get_dae_wrapper(self) -> type[Wrapper] | None:
         return None

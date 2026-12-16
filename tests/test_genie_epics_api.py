@@ -29,7 +29,7 @@ from genie_python.genie_epics_api import API
 class TestEpicsApiSequence(unittest.TestCase):
     def setUp(self):
         # Patch the Wrapper used by the api
-        wrapper_patch = patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+        wrapper_patch = patch("genie_python.genie_epics_api.CaChannelWrapper")
         # Make sure the patch is destroyed on teardown
         self.addCleanup(wrapper_patch.stop)
         # Create a mock from the patch
@@ -48,7 +48,7 @@ class TestEpicsApiSequence(unittest.TestCase):
         self.counter += 1
 
     @staticmethod
-    def mock_get_pv_value(pv_name, to_string):
+    def mock_get_pv_value(pv_name, to_string, wrapper=None):
         """
         Mock method for testing reading the alarm status of a PV.
         Args:
@@ -424,7 +424,7 @@ class TestPvMethods(unittest.TestCase):
             if "init_test" not in str(e):
                 raise
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_mock_pv_WHEN_get_local_pv_value_THEN_pv_is_returned(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -439,7 +439,7 @@ class TestPvMethods(unittest.TestCase):
         assert_that(result, is_(expected_value))
         pv_wrapper_mock.get_pv_value.assert_called_with(expected_pv_name, False, use_numpy=None)
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_mock_pv_WHEN_get_value_of_local_pv_with_local_prefix_on_start_THEN_pv_is_returned_and_pv_asked_for_has_only_one_prefix(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -454,7 +454,7 @@ class TestPvMethods(unittest.TestCase):
         assert_that(result, is_(expected_value))
         pv_wrapper_mock.get_pv_value.assert_called_with(expected_pv_name, False, use_numpy=None)
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_mock_pv_WHEN_get_global_pv_value_THEN_pv_is_returned(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -468,7 +468,7 @@ class TestPvMethods(unittest.TestCase):
         assert_that(result, is_(expected_value))
         pv_wrapper_mock.get_pv_value.assert_called_with(expected_pv_name, False, use_numpy=None)
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_mock_pv_WHEN_get_pv_value_but_pv_does_not_exist_THEN_exception(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -478,7 +478,7 @@ class TestPvMethods(unittest.TestCase):
             calling(self.api.get_pv_value).with_args("PV"), raises(UnableToConnectToPVException)
         )
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_mock_pv_WHEN_get_pv_value_but_wrapper_exception_THEN_exception_thrown(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -491,7 +491,7 @@ class TestPvMethods(unittest.TestCase):
             "get pv call count, one for each attempt",
         )
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_mock_pv_WHEN_get_pv_value_wrapper_exception_on_first_trial_and_ok_on_second_THEN_value_returned(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -510,7 +510,7 @@ class TestPvMethods(unittest.TestCase):
             "get pv call count, once for raise once for ok",
         )
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_mock_pv_WHEN_get_pv_value_raises_exception_except_on_last_trial_THEN_value_returned(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -534,7 +534,7 @@ class TestPvMethods(unittest.TestCase):
             "get pv call count, once for raise once for ok",
         )
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_mock_pv_WHEN_set_local_pv_value_THEN_pv_is_set(self, pv_wrapper_mock: MagicMock):
         expected_value = 10
         pv_name = "PV"
@@ -546,7 +546,7 @@ class TestPvMethods(unittest.TestCase):
             expected_pv_name, expected_value, wait=False
         )
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_mock_pv_WHEN_set_local_pv_value_with_inst_prefix_THEN_pv_is_set_pv_does_not_have_extra_prefix(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -560,7 +560,7 @@ class TestPvMethods(unittest.TestCase):
             expected_pv_name, expected_value, wait=False
         )
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_mock_pv_WHEN_set_global_pv_value_THEN_pv_is_set(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -573,7 +573,7 @@ class TestPvMethods(unittest.TestCase):
             expected_pv_name, expected_value, wait=False
         )
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_mock_pv_WHEN_set_local_pv_value_but_wrapper_exceptions_THEN_exception_thrown(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -594,7 +594,7 @@ class TestPvMethods(unittest.TestCase):
             "set pv call count, once for raise once for ok",
         )
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_mock_pv_WHEN_set_local_pv_value_but_wrapper_exception_on_first_trial_and_ok_on_second_THEN_pv_value_set(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -615,7 +615,7 @@ class TestPvMethods(unittest.TestCase):
             "set pv call count, once for raise once for ok",
         )
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_mock_pv_WHEN_set_local_pv_value_raises_exception_except_on_last_trial_THEN_pv_value_set_called_attempt_times(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -641,7 +641,7 @@ class TestPvMethods(unittest.TestCase):
             "set pv call count, once for raise once for ok",
         )
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_block_pointing_at_field_WHEN_get_block_units_THEN_units_field_is_called(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -655,7 +655,7 @@ class TestPvMethods(unittest.TestCase):
         # Assert get_pv_value is called without the .SOMETHING
         pv_wrapper_mock.get_pv_value.assert_called_with("PVNAME.EGU")
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_block_already_pointing_at_unit_field_WHEN_get_block_units_THEN_units_field_is_called(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -669,7 +669,7 @@ class TestPvMethods(unittest.TestCase):
         # Assert get_pv_value is called without the extra .EGU (PVNAME.EGU and not PVNAME.EGU.EGU)
         pv_wrapper_mock.get_pv_value.assert_called_with("PVNAME.EGU")
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_block_not_pointing_at_field_WHEN_get_block_units_THEN_units_field_is_called(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -683,7 +683,7 @@ class TestPvMethods(unittest.TestCase):
         # Assert get_pv_value is called with the .EGU
         pv_wrapper_mock.get_pv_value.assert_called_with("PVNAME.EGU")
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_block_not_found_WHEN_get_block_units_THEN_exception_is_raised(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -697,7 +697,7 @@ class TestPvMethods(unittest.TestCase):
         # Assert get_pv_value is called with the .EGU
         assert_that(calling(self.api.get_block_units).with_args("BLOCK_NAME"), raises(Exception))
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_pv_not_found_WHEN_get_block_units_THEN_exception_is_raised(
         self, pv_wrapper_mock: MagicMock
     ):
@@ -727,7 +727,7 @@ class TestPvMethods(unittest.TestCase):
             "DBF_ENUM",
         ]
     )
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_GIVEN_chartype_pv_WHEN_get_block_units_called_THEN_None_returned(
         self, field_type: str, pv_wrapper_mock: MagicMock
     ):
@@ -745,6 +745,94 @@ class TestPvMethods(unittest.TestCase):
         self.assertEqual(test_units, None)
 
 
+class TestDaeWrapper(unittest.TestCase):
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
+    def setUp(self, _):
+        self.api = API("", None)
+        self.dae_wrapper = MagicMock()
+        self.dae_wrapper.pv_exists.return_value = True
+
+    def test_GIVEN_no_dae_wrapper_set_WHEN_get_dae_wrapper_THEN_api_wrapper_returned(self):
+        self.assertIs(self.api.get_dae_wrapper(), self.api.wrapper)
+
+    def test_GIVEN_dae_wrapper_set_WHEN_get_dae_wrapper_THEN_dae_wrapper_returned(self):
+        self.api.set_dae_wrapper(self.dae_wrapper)
+
+        self.assertIs(self.api.get_dae_wrapper(), self.dae_wrapper)
+        self.dae_wrapper.disable_console_errors.assert_called_once()
+
+    def test_GIVEN_dae_wrapper_set_then_cleared_WHEN_get_dae_wrapper_THEN_api_wrapper_returned(
+        self,
+    ):
+        self.api.set_dae_wrapper(self.dae_wrapper)
+        self.api.set_dae_wrapper(None)
+
+        self.assertIs(self.api.get_dae_wrapper(), self.api.wrapper)
+
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
+    def test_GIVEN_wrapper_passed_WHEN_get_pv_value_THEN_passed_wrapper_used(
+        self, api_wrapper_mock: MagicMock
+    ):
+        self.dae_wrapper.get_pv_value.return_value = 10
+
+        result = self.api.get_pv_value("PV", wrapper=self.dae_wrapper)
+
+        assert_that(result, is_(10))
+        self.dae_wrapper.get_pv_value.assert_called_once_with("PV", False, use_numpy=None)
+        api_wrapper_mock.get_pv_value.assert_not_called()
+        api_wrapper_mock.pv_exists.assert_not_called()
+
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
+    def test_GIVEN_wrapper_passed_WHEN_set_pv_value_THEN_passed_wrapper_used(
+        self, api_wrapper_mock: MagicMock
+    ):
+        self.api.set_pv_value("PV", 10, wrapper=self.dae_wrapper)
+
+        self.dae_wrapper.set_pv_value.assert_called_once_with("PV", 10, wait=False)
+        api_wrapper_mock.set_pv_value.assert_not_called()
+
+
+class TestStreamingDaeWrapper(unittest.TestCase):
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
+    def setUp(self, _):
+        from genie_python.genie_streaming_dae import StreamingDae
+
+        self.api = API("", None)
+        self.dae_wrapper = MagicMock()
+        self.dae_wrapper.pv_exists.return_value = True
+        self.api.set_dae_wrapper(self.dae_wrapper)
+        self.dae = StreamingDae(self.api, "TE:TEST:")
+
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
+    def test_GIVEN_dae_wrapper_set_WHEN_dae_gets_pv_THEN_dae_wrapper_used(
+        self, api_wrapper_mock: MagicMock
+    ):
+        self.dae._get_pv_value("PV")
+
+        self.dae_wrapper.get_pv_value.assert_called_once()
+        api_wrapper_mock.get_pv_value.assert_not_called()
+
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
+    def test_GIVEN_dae_wrapper_set_WHEN_dae_sets_pv_THEN_dae_wrapper_used(
+        self, api_wrapper_mock: MagicMock
+    ):
+        self.dae._set_pv_value("PV", 1)
+
+        self.dae_wrapper.set_pv_value.assert_called_once()
+        api_wrapper_mock.set_pv_value.assert_not_called()
+
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
+    def test_GIVEN_dae_wrapper_set_WHEN_api_gets_pv_THEN_api_wrapper_used(
+        self, api_wrapper_mock: MagicMock
+    ):
+        api_wrapper_mock.pv_exists.return_value = True
+
+        self.api.get_pv_value("PV")
+
+        api_wrapper_mock.get_pv_value.assert_called_once()
+        self.dae_wrapper.get_pv_value.assert_not_called()
+
+
 class TestSetBlockMethod(unittest.TestCase):
     @patch("genie_python.genie_epics_api.GetExperimentData")
     def setUp(self, sql_mock):
@@ -756,7 +844,7 @@ class TestSetBlockMethod(unittest.TestCase):
             if "init_test" not in str(e):
                 raise
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_WHEN_set_block_value_called_with_wait_THEN_setpoint_set_and_wait_for_called(
         self, pv_wrapper: Wrapper
     ):
@@ -768,7 +856,7 @@ class TestSetBlockMethod(unittest.TestCase):
         )
         self.api.waitfor.start_waiting.assert_called()
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_WHEN_set_block_value_called_with_wait_and_high_low_THEN_wait_for_called_with_high_low(
         self, pv_wrapper: Wrapper
     ):
@@ -783,7 +871,7 @@ class TestSetBlockMethod(unittest.TestCase):
             block_name, set_point, lowlimit, highlimit
         )
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_WHEN_set_block_value_called_with_wait_and_high_low_incorrect_order_THEN_wait_for_called_with_high_low_correct_order(
         self, pv_wrapper: Wrapper
     ):
@@ -798,7 +886,7 @@ class TestSetBlockMethod(unittest.TestCase):
             block_name, set_point, highlimit, lowlimit
         )
 
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     def test_WHEN_set_block_value_called_with_wait_and_high_low_THEN_wait_for_called_with_high_low_correct_order(
         self, pv_wrapper: Wrapper
     ):
@@ -820,7 +908,7 @@ class TestSetBlockMethod(unittest.TestCase):
             ("area_of_limits_below_sp", 5, 7, 10, True),
         ]
     )
-    @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper")
+    @patch("genie_python.genie_epics_api.CaChannelWrapper")
     @patch("genie_python.genie_epics_api.print")
     def test_WHEN_set_block_value_called_with_wait_and_various_odd_high_lows_THEN_message_printed(
         self,

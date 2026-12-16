@@ -5,8 +5,9 @@ from threading import RLock, Timer
 from ibex_non_ca_helpers.typing import PVValue
 
 from .channel_access_exceptions import UnableToConnectToPVException
-from .genie_base_wrapper import Wrapper, default_wrapper
+from .genie_base_wrapper import Wrapper
 from .genie_blockserver import BLOCK_SERVER_PREFIX, PV_BLOCK_NAMES
+from .genie_cachannel_wrapper import CaChannelWrapper
 from .utilities import dehex_decompress_and_dejson
 
 DELAY_BEFORE_RETRYING_BLOCK_NAMES_PV_ON_FAIL = 30.0
@@ -71,7 +72,7 @@ class BlockNamesManager:
 
             # Add new monitor if successful then record monitored pv and pull
             # first value, otherwise do nothing
-            wrapper = self._wrapper if self._wrapper is not None else default_wrapper()
+            wrapper = self._wrapper if self._wrapper is not None else CaChannelWrapper
             try:
                 self._cancel_monitor_fn = wrapper.add_monitor(
                     self._pv_name, self._update_block_names, to_string=True

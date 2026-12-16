@@ -49,7 +49,7 @@ except Exception:
 
     # todo if instrument does streaming:
     #   from genie_python.genie_p4p_wrapper import P4PWrapper
-    #    __api = API(my_pv_prefix, globals(), wrapper=P4PWrapper, dae=StreamingDae)
+    #    __api = API(my_pv_prefix, globals(), dae=StreamingDae, dae_wrapper=P4PWrapper)
     # else:
     __api = API(my_pv_prefix, globals())
 

@@ -1,8 +1,5 @@
 """
 Interface for the PV access wrappers used by genie_python.
-
-This module must not import any EPICS client library (CaChannel, p4p, ...) so that only the
-implementation actually chosen gets loaded into the process.
 """
 
 from abc import ABC, abstractmethod
@@ -167,13 +164,3 @@ def disable_com_console_errors(com_lib: str) -> None:
         hcom.eltc(ctypes.c_int(0))
     except Exception as e:
         print(f"Unable to disable EPICS console errors from {com_lib}: {e}")
-
-
-def default_wrapper() -> type[Wrapper]:
-    """
-    Get the default wrapper (CaChannelWrapper). Imported lazily so that CaChannel (and its copy
-    of the EPICS Com DLL) is only loaded if channel access is actually used.
-    """
-    from genie_python.genie_cachannel_wrapper import CaChannelWrapper
-
-    return CaChannelWrapper

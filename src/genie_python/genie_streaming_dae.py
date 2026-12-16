@@ -517,7 +517,12 @@ class StreamingDae(BaseDae):
             raise ValueError("Cannot change period whilst running")
 
         self._set_pv_value(self._get_dae_pv_name("period_sp"), period, wait=True)
-        if self.api.get_pv_alarm(self._get_dae_pv_name("period_sp")) == "INVALID":
+        if (
+            self.api.get_pv_alarm(
+                self._get_dae_pv_name("period_sp"), wrapper=self.api.get_dae_wrapper()
+            )
+            == "INVALID"
+        ):
             raise OSError(
                 f"You are trying to set an invalid period number {period}! "
                 f"The number must be between 1 and {self.get_num_periods()}."
@@ -1093,7 +1098,9 @@ class StreamingDae(BaseDae):
         Returns:
             object: the PV's value
         """
-        return self.api.get_pv_value(name, to_string, use_numpy=use_numpy)
+        return self.api.get_pv_value(
+            name, to_string, use_numpy=use_numpy, wrapper=self.api.get_dae_wrapper()
+        )
 
     def _set_pv_value(self, name: str, value: PVValue, wait: bool = False) -> None:
         """
@@ -1104,7 +1111,7 @@ class StreamingDae(BaseDae):
             value: the value to set
             wait: whether to wait for it to be set before returning
         """
-        self.api.set_pv_value(name, value, wait)
+        self.api.set_pv_value(name, value, wait, wrapper=self.api.get_dae_wrapper())
 
     def _print_verbose_messages(self) -> None:
         _unavailable(f"a message log PV on {_CONTROL}", "_print_verbose_messages")

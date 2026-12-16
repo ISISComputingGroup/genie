@@ -16,7 +16,9 @@ from ibex_non_ca_helpers.typing import PVValue
 from genie_python.genie_api_setup import __api as _genie_api
 from genie_python.genie_base_dae import BaseDae
 from genie_python.genie_base_wrapper import Wrapper
+from genie_python.genie_cachannel_wrapper import CaChannelWrapper
 from genie_python.genie_dae import Dae as PlainDae
+from genie_python.genie_p4p_wrapper import P4PWrapper
 from genie_python.genie_simulate_impl import Dae as SimDae
 from genie_python.genie_streaming_dae import StreamingDae
 
@@ -2648,8 +2650,6 @@ def get_dae_interface() -> type[BaseDae]:
 @log_command_and_handle_exception
 def set_p4p_wrapper() -> None:
     """Use the P4P wrapper."""
-    from genie_python.genie_p4p_wrapper import P4PWrapper
-
     _genie_api.set_wrapper(P4PWrapper)
 
 
@@ -2657,9 +2657,6 @@ def set_p4p_wrapper() -> None:
 @log_command_and_handle_exception
 def set_ca_chan_wrapper() -> None:
     """Use the CA channel wrapper."""
-
-    from genie_python.genie_cachannel_wrapper import CaChannelWrapper
-
     _genie_api.set_wrapper(CaChannelWrapper)
 
 
@@ -2672,3 +2669,32 @@ def get_wrapper() -> type[Wrapper] | None:
         Class of the wrapper.
     """
     return _genie_api.get_wrapper()
+
+
+@usercommand
+@log_command_and_handle_exception
+def set_dae_wrapper(wrapper: type[Wrapper] | None) -> None:
+    """
+    Set the wrapper used by the DAE, independently of the wrapper used for everything else.
+
+    Args:
+        wrapper: the wrapper class for the DAE to use, e.g. P4PWrapper or CaChannelWrapper;
+            None to use the same wrapper as everything else.
+
+    Examples:
+        Talk to the DAE over PV access while everything else stays on channel access:
+
+        >>> set_dae_wrapper(P4PWrapper)
+    """
+    _genie_api.set_dae_wrapper(wrapper)
+
+
+@usercommand
+@log_command_and_handle_exception
+def get_dae_wrapper() -> type[Wrapper] | None:
+    """Get the wrapper class used by the DAE.
+
+    Returns:
+        Class of the wrapper used by the DAE.
+    """
+    return _genie_api.get_dae_wrapper()

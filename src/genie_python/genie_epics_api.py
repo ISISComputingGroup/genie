@@ -13,8 +13,9 @@ from genie_python.block_names import BlockNames, BlockNamesManager
 from genie_python.channel_access_exceptions import UnableToConnectToPVException
 from genie_python.genie_base_api import BaseAPI
 from genie_python.genie_base_dae import BaseDae
-from genie_python.genie_base_wrapper import Wrapper, default_wrapper
+from genie_python.genie_base_wrapper import Wrapper
 from genie_python.genie_blockserver import BlockServer
+from genie_python.genie_cachannel_wrapper import CaChannelWrapper
 from genie_python.genie_dae import Dae
 from genie_python.genie_experimental_data import GetExperimentData
 from genie_python.genie_logging import GenieLogger
@@ -56,6 +57,7 @@ class API(BaseAPI):
         environment_details: EnvironmentDetails | None = None,
         wrapper: type[Wrapper] | None = None,
         dae: type[BaseDae] = Dae,
+        dae_wrapper: type[Wrapper] | None = None,
     ) -> None:
         """
         Constructor for the EPICS enabled API.
@@ -66,6 +68,8 @@ class API(BaseAPI):
             environment_details: details of the computer environment
             wrapper: the PV access wrapper to use; defaults to CaChannelWrapper
             dae: The type of DAE to use; defaults to regular DAE.
+            dae_wrapper: the PV access wrapper used by the DAE; defaults to the same
+                wrapper as everything else
         """
         self.waitfor: WaitForController | None = None
         self.wait_for_move: WaitForMoveController | None = None
@@ -84,19 +88,24 @@ class API(BaseAPI):
         self._sample_par_names_cache = None
         self._beamline_par_names_cache = None
         self._wrapper = wrapper
+        self._dae_wrapper = dae_wrapper
 
         if environment_details is None:
             self._environment_details = EnvironmentDetails()
         else:
             self._environment_details = environment_details
 
-        self.wrapper.error_log_func = self.logger.log_ca_msg
-
-        self.wrapper.disable_console_errors()
+        self._configure_wrapper(self.wrapper)
+        if self._dae_wrapper is not None:
+            self._configure_wrapper(self._dae_wrapper)
 
     @property
     def wrapper(self) -> type[Wrapper]:
-        return self._wrapper or default_wrapper()
+        return self._wrapper or CaChannelWrapper
+
+    def _configure_wrapper(self, wrapper: type[Wrapper]) -> None:
+        wrapper.error_log_func = self.logger.log_ca_msg
+        wrapper.disable_console_errors()
 
     def get_instrument(self) -> str:
         return self.instrument_name
@@ -308,6 +317,7 @@ class API(BaseAPI):
         wait: bool = False,
         attempts: int = 3,
         is_local: bool = False,
+        wrapper: type[Wrapper] | None = None,
     ) -> None:
         if value is None:
             self.logger.log_info_msg(
@@ -318,10 +328,11 @@ class API(BaseAPI):
         if is_local and not name.startswith(self.inst_prefix):
             name = self.prefix_pv_name(name)
         self.logger.log_info_msg(f"set_pv_value {name} {value!s}")
+        wrapper = wrapper or self.wrapper
 
         while True:
             try:
-                self.wrapper.set_pv_value(name, value, wait=wait)
+                wrapper.set_pv_value(name, value, wait=wait)
                 return
             except Exception as e:
                 attempts -= 1
@@ -337,6 +348,7 @@ class API(BaseAPI):
         attempts: int = 3,
         is_local: bool = True,
         use_numpy: bool | None = None,
+        wrapper: type[Wrapper] | None = None,
     ) -> str: ...
 
     @typing.overload
@@ -347,6 +359,7 @@ class API(BaseAPI):
         attempts: int = 3,
         is_local: bool = False,
         use_numpy: bool | None = None,
+        wrapper: type[Wrapper] | None = None,
     ) -> "PVValue": ...
 
     def get_pv_value(
@@ -356,28 +369,37 @@ class API(BaseAPI):
         attempts: int = 3,
         is_local: bool = False,
         use_numpy: bool | None = None,
+        wrapper: type[Wrapper] | None = None,
     ) -> "PVValue":
         if is_local and not name.startswith(self.inst_prefix):
             name = self.prefix_pv_name(name)
+        wrapper = wrapper or self.wrapper
 
-        if not self.pv_exists(name):
+        if not self.pv_exists(name, wrapper=wrapper):
             raise UnableToConnectToPVException(name, "does not exist")
 
         while True:
             try:
-                return self.wrapper.get_pv_value(name, to_string, use_numpy=use_numpy)
+                return wrapper.get_pv_value(name, to_string, use_numpy=use_numpy)
             except Exception:
                 attempts -= 1
                 if attempts < 1:
                     raise
 
-    def pv_exists(self, name: str, fail_fast: bool = False, is_local: bool = False) -> bool:
+    def pv_exists(
+        self,
+        name: str,
+        fail_fast: bool = False,
+        is_local: bool = False,
+        wrapper: type[Wrapper] | None = None,
+    ) -> bool:
         if is_local and not name.startswith(self.inst_prefix):
             name = self.prefix_pv_name(name)
+        wrapper = wrapper or self.wrapper
         if fail_fast:
-            return self.wrapper.pv_exists(name, 0)
+            return wrapper.pv_exists(name, 0)
         else:
-            return self.wrapper.pv_exists(name)
+            return wrapper.pv_exists(name)
 
     def connected_pvs_in_list(self, pv_list: list[str], is_local: bool = False) -> list[str]:
         # do this with multiprocessing to speed up
@@ -699,9 +721,11 @@ class API(BaseAPI):
     def get_alarm_from_block(self, block: str) -> str:
         return self.get_pv_alarm(self.get_pv_from_block(block))
 
-    def get_pv_alarm(self, pv_name: str) -> str:
+    def get_pv_alarm(self, pv_name: str, wrapper: type[Wrapper] | None = None) -> str:
         try:
-            alarm_val = self.get_pv_value(f"{remove_field_from_pv(pv_name)}.SEVR", to_string=True)
+            alarm_val = self.get_pv_value(
+                f"{remove_field_from_pv(pv_name)}.SEVR", to_string=True, wrapper=wrapper
+            )
             return alarm_val
 
         except Exception:
@@ -748,8 +772,15 @@ class API(BaseAPI):
 
     def set_wrapper(self, wrapper: type[Wrapper]) -> None:
         self._wrapper = wrapper
-        self._wrapper.error_log_func = self.logger.log_ca_msg
-        self._wrapper.disable_console_errors()
+        self._configure_wrapper(wrapper)
 
     def get_wrapper(self) -> type[Wrapper] | None:
         return self.wrapper
+
+    def set_dae_wrapper(self, wrapper: type[Wrapper] | None) -> None:
+        self._dae_wrapper = wrapper
+        if wrapper is not None:
+            self._configure_wrapper(wrapper)
+
+    def get_dae_wrapper(self) -> type[Wrapper]:
+        return self._dae_wrapper or self.wrapper

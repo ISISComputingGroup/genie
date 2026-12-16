@@ -19,7 +19,8 @@ import psutil
 from ibex_non_ca_helpers.typing import PVValue
 
 from genie_python.genie_base_dae import BaseDae
-from genie_python.genie_base_wrapper import Wrapper, default_wrapper
+from genie_python.genie_base_wrapper import Wrapper
+from genie_python.genie_cachannel_wrapper import CaChannelWrapper
 from genie_python.genie_change_cache import ChangeCache
 from genie_python.utilities import (
     compress_and_hex,
@@ -165,7 +166,7 @@ class Dae(BaseDae):
         The PV access wrapper in use by the api, falling back to the default if it has none.
         """
         wrapper = getattr(self.api, "wrapper", None)
-        return wrapper if wrapper is not None else default_wrapper()
+        return wrapper if wrapper is not None else CaChannelWrapper
 
     def _prefix_pv_name(self, name: str) -> str:
         """
