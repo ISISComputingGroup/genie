@@ -47,6 +47,8 @@ RC_HIGH = ":RC:HIGH"
 BLOCK_NAMES = BlockNames()
 BLOCK_NAMES_MANAGER = BlockNamesManager(BLOCK_NAMES)
 
+DEFAULT_WRAPPER = default_wrapper()
+
 
 class API(BaseAPI):
     def __init__(
@@ -54,7 +56,7 @@ class API(BaseAPI):
         pv_prefix: str,
         globs: dict[str, Any],
         environment_details: EnvironmentDetails | None = None,
-        wrapper: type[Wrapper] | None = None,
+        wrapper: type[Wrapper] = DEFAULT_WRAPPER,
         dae: type[BaseDae] = Dae,
     ) -> None:
         """
@@ -748,6 +750,8 @@ class API(BaseAPI):
 
     def set_wrapper(self, wrapper: type[Wrapper]) -> None:
         self._wrapper = wrapper
+        self._wrapper.error_log_func = self.logger.log_ca_msg
+        self._wrapper.disable_console_errors()
 
     def get_wrapper(self) -> type[Wrapper] | None:
         return self.wrapper
