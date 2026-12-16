@@ -2202,8 +2202,8 @@ def change_rb(rb: int | str) -> None:
 
 
 class _GetspectrumReturn(TypedDict):
-    time: list[float]
-    signal: list[float]
+    time: list[float] | npt.NDArray[np.float64] | None
+    signal: list[float]| npt.NDArray[np.float64] | None
     sum: None
     mode: str
 
