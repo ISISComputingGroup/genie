@@ -795,38 +795,45 @@ class StreamingDae(BaseDae):
     # ------------------------------------------------------------------
 
     def get_spectrum(
-        self, spectrum: int, period: int = 1, dist: bool = True, use_numpy: bool | None = None
+        self, spectrum: int, period: int = 1, dist: bool = True, use_numpy: bool = False
     ) -> _GetspectrumReturn:
-        if dist:
-            y_data = typing.cast(
-                list[float],
+        """
+        Gets a spectrum from the DAE via a PV.
+
+        Args:
+            spectrum: the spectrum number
+            period: the period number
+            dist: True to return as a distribution (default), False to return as a histogram
+            use_numpy (None|boolean): True use numpy to return arrays, False return a list;
+                                      None for use the default
+
+        Returns:
+            dict: all the spectrum data
+        """
+
+        def _get_spectrum(name: str, use_numpy: bool) -> list[float] | npt.NDArray[np.float64]:
+            return typing.cast(
+                list[float] | npt.NDArray[np.float64],
                 self._get_pv_value(
-                    self._get_dae_pv_name("getspectrum_y").format(period, spectrum),
+                    self._get_dae_pv_name(name).format(period, spectrum),
                     use_numpy=use_numpy,
                 ),
             )
+
+        if dist:
+            y_data = _get_spectrum("getspectrum_y", use_numpy)
             y_size = typing.cast(int, self._get_pv_value(self._get_dae_pv_name("numtimechannels")))
             y_data = y_data[:y_size]
             mode = "distribution"
             x_size = y_size
         else:
-            y_data = typing.cast(
-                list[float],
-                self._get_pv_value(
-                    self._get_dae_pv_name("getspectrum_yc").format(period, spectrum),
-                    use_numpy=use_numpy,
-                ),
-            )
+            y_data = _get_spectrum("getspectrum_yc", use_numpy)
             y_size = typing.cast(int, self._get_pv_value(self._get_dae_pv_name("numtimechannels")))
             y_data = y_data[:y_size]
             mode = "non-distribution"
             x_size = y_size + 1
-        x_data = typing.cast(
-            list[float],
-            self._get_pv_value(
-                self._get_dae_pv_name("getspectrum_x").format(period, spectrum), use_numpy=use_numpy
-            ),
-        )
+
+        x_data = _get_spectrum("getspectrum_x", use_numpy)
         x_data = x_data[:x_size]
 
         return {"time": x_data, "signal": y_data, "sum": None, "mode": mode}
@@ -849,9 +856,9 @@ class StreamingDae(BaseDae):
         Returns:
             float: integral of the spectrum (neutron counts)
         """
-        spectrum = self.get_spectrum(spectrum, period, False, use_numpy=True)
-        time = spectrum["time"]
-        count = spectrum["signal"]
+        spectrum_data = self.get_spectrum(spectrum, period, False, use_numpy=True)
+        time = typing.cast(npt.NDArray[np.float64] | None, spectrum_data["time"])
+        count = typing.cast(npt.NDArray[np.float64] | None, spectrum_data["signal"])
 
         if time is None or count is None:
             return None
@@ -877,6 +884,12 @@ class StreamingDae(BaseDae):
                     f"Argument to_time, {t_max}, is greater than highest bin time, {time[-1]}."
                 )
             last_complete_bin = time.searchsorted(t_max, side="left")
+
+        if not (t_max or t_min):
+            raise ValueError("t_max or t_min is None")
+
+        t_max = typing.cast(np.float64, t_max)
+        t_min = typing.cast(np.float64, t_min)
 
         # Error check
         if t_max < t_min:
