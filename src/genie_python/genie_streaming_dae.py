@@ -208,6 +208,7 @@ class StreamingDae:
 
         run_number = self.get_run_number()
         if not quiet:
+            # TODO: restore simulation mode warning if streaming DAE simulation mode ever exists.
             # if self.get_simulation_mode(): Simulation mode does not exist so this will always fail
             #     self.simulation_mode_warning()
             if self.get_timing_source() == TimingSource.INTERNAL_TEST_CLOCK:
@@ -462,10 +463,10 @@ class StreamingDae:
         # Data comes as comma separated list
         raw = str(self._get_pv_value(self._get_dae_pv_name("users_dae_sp"), to_string=True) or "")
         names_list = [x.strip() for x in raw.split(",")]
-        if not names_list:
-            return ""
+
         if len(names_list) == 1:
             return names_list[0]
+
         return "{} and {}".format(", ".join(names_list[:-1]), names_list[-1])
 
     def set_users(self, users: str) -> None:
@@ -579,7 +580,8 @@ class StreamingDae:
         """
         if period:
             period_arr = typing.cast(
-                npt.NDArray[np.int32], self._get_pv_value(self._get_dae_pv_name("goodframesperiod"))
+                npt.NDArray[np.int32],
+                self._get_pv_value(self._get_dae_pv_name("goodframesperiod"), use_numpy=True),
             )
             return period_arr[period_i]
         else:
@@ -598,7 +600,8 @@ class StreamingDae:
         """
         if period:
             period_arr = typing.cast(
-                npt.NDArray[np.int32], self._get_pv_value(self._get_dae_pv_name("rawframesperiod"))
+                npt.NDArray[np.int32],
+                self._get_pv_value(self._get_dae_pv_name("rawframesperiod"), use_numpy=True),
             )
             return period_arr[period_i]
         else:
@@ -614,7 +617,8 @@ class StreamingDae:
         """
         if period:
             period_arr = typing.cast(
-                npt.NDArray[np.int32], self._get_pv_value(self._get_dae_pv_name("uampsperiod"))
+                npt.NDArray[np.float64],
+                self._get_pv_value(self._get_dae_pv_name("uampsperiod"), use_numpy=True),
             )
             return period_arr[period_i]
 
@@ -859,7 +863,7 @@ class StreamingDae:
         """
         Disables all vetoes.
         """
-        _unavailable(_CONTROL, "change_vetos")
+        _unavailable(_CONTROL, "clear_vetoes")
 
     def change_vetos(self, **params: bool) -> None:
         _unavailable(_CONTROL, "change_vetos")
@@ -1002,19 +1006,23 @@ class StreamingDae:
         log: bool = False,
         regime: int = 1,
     ) -> None:
-        _removed(_DIAGNOSTICS, "change_tcb (see set_diagnostic_binning)")
+        _removed("change_tcb", "binning is now a diagnostics concern (see set_diagnostic_binning).")
 
     def change_tcb_file(self, tcb_file: str | None = None, default: bool = False) -> None:
-        _removed(_DIAGNOSTICS, "change_tcb_file (see set_diagnostic_binning)")
+        _removed(
+            "change_tcb_file", "binning is now a diagnostics concern (see set_diagnostic_binning)."
+        )
 
     def get_tcb_settings(self, trange: int, regime: int = 1) -> dict[str, int]:
-        _removed(_DIAGNOSTICS, "get_tcb_settings (see get_diagnostic_binning)")
+        _removed(
+            "get_tcb_settings", "binning is now a diagnostics concern (see get_diagnostic_binning)."
+        )
 
     def get_num_timechannels(self) -> int:
         _removed(
-            _DIAGNOSTICS,
-            "get_num_timechannels (see diagnostic histogram time channels and"
-            "nexus histogram time channels)",
+            "get_num_timechannels",
+            "binning is now a diagnostics concern (see diagnostic histogram time channels "
+            "and nexus histogram time channels).",
         )
 
     # ------------------------------------------------------------------
@@ -1135,6 +1143,7 @@ class StreamingDae:
             numpy int array: the spectrum data
         """
         self._set_pv_value(self._get_dae_pv_name("specdata") + ".PROC", 1, wait=True)
+        # Unlike GenieDAE, no truncation to NORD is needed: PVA returns correctly sized arrays.
         return typing.cast(
             npt.NDArray[np.float64],
             self._get_pv_value(self._get_dae_pv_name("specdata"), use_numpy=True),
@@ -1145,9 +1154,6 @@ class StreamingDae:
     # ------------------------------------------------------------------
 
     def get_simulation_mode(self) -> bool:
-        # The legacy implementation rewrote icp_config.xml and restarted
-        # ISISICP. Simulation should now be chosen when the DAE object is
-        # constructed rather than toggled at runtime.
         _unavailable(
             "streaming dae simulation mode",
             "get_simulation_mode",
@@ -1172,22 +1178,22 @@ class StreamingDae:
     )
 
     def update_run(self) -> None:
-        _unavailable("update_run", self._NO_CRPT)
+        _removed("update_run", self._NO_CRPT)
 
     def store_run(self) -> None:
-        _unavailable("store_run", self._NO_CRPT)
+        _removed("store_run", self._NO_CRPT)
 
     def update_store_run(self) -> None:
-        _unavailable("update_store_run", self._NO_CRPT)
+        _removed("update_store_run", self._NO_CRPT)
 
     def post_update_check(self, verbose: bool = False) -> None:
-        _unavailable("post_update_check", self._NO_CRPT)
+        _removed("post_update_check", self._NO_CRPT)
 
     def post_store_check(self, verbose: bool = False) -> None:
-        _unavailable("post_store_check", self._NO_CRPT)
+        _removed("post_store_check", self._NO_CRPT)
 
     def post_update_store_check(self, verbose: bool = False) -> None:
-        _unavailable("post_update_store_check", self._NO_CRPT)
+        _removed("post_update_store_check", self._NO_CRPT)
 
     # A snapshot of the data so far could be produced
     def snapshot_crpt(self, filename: str) -> None:
