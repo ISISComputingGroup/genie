@@ -14,7 +14,7 @@
 # https://www.eclipse.org/org/documents/epl-v10.php or
 # http://opensource.org/licenses/eclipse-1.0.php
 
-
+# pyright: reportMissingParameterType=false
 import itertools
 import unittest
 from unittest.mock import MagicMock
