@@ -67,6 +67,10 @@ class TestGenieStreamingDAE(unittest.TestCase):
         spectrum = self.dae.get_spectrum(1, 1, False)
         self.assertEqual(spectrum["signal"], YC_RETURN, "Should return value of get_spectrum_yc")
         self.assertEqual(spectrum["time"], XE_RETURN, "Should return all bin edges")
+
+        assert spectrum["signal"] is not None
+        assert spectrum["time"] is not None
+
         self.assertEqual(
             len(spectrum["signal"]) + 1,
             len(spectrum["time"]),

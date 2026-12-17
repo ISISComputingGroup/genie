@@ -1075,7 +1075,7 @@ class StreamingDae:
 
     def integrate_spectrum(
         self, spectrum: int, period: int = 1, t_min: float | None = None, t_max: float | None = None
-    ) -> float | None:
+    ) -> float:
         """
         Integrates the spectrum within the time period and returns neutron counts.
 
