@@ -139,7 +139,7 @@ class StreamingDae:
     Communications with the streaming DAE PVs.
     """
 
-    def __init__(self, api: API, prefix: str = "") -> None:
+    def __init__(self, api: API, prefix: str | None = "") -> None:
         """
         The constructor.
 
@@ -1258,7 +1258,7 @@ class StreamingDae:
         Returns:
             string: the full PV name
         """
-        if self.inst_prefix != "":
+        if self.inst_prefix is not None:
             name = self.inst_prefix + name
         return name
 

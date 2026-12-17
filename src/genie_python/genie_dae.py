@@ -153,7 +153,7 @@ class Dae:
     Communications with the DAE pvs.
     """
 
-    def __init__(self, api: "API", prefix: str = "") -> None:
+    def __init__(self, api: "API", prefix: str | None = "") -> None:
         """
         The constructor.
 
