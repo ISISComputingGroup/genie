@@ -59,11 +59,15 @@ DAE_PVS_LOOKUP = {
     "numspectra": "KDAEDIAG:NUMSPECTRA",
     "numtimechannels": "KDAEDIAG:NUMTIMECHANNELS",
     "getspectrum_x": "KDAEDIAG:SPEC:{:d}:{:d}:X",
+    "getspectrum_xe": "KDAEDIAG:SPEC:{:d}:{:d}:XE",
     "getspectrum_y": "KDAEDIAG:SPEC:{:d}:{:d}:Y",
     "getspectrum_yc": "KDAEDIAG:SPEC:{:d}:{:d}:YC",
     "specdata": "KDAEDIAG:SPECDATA",
     "specdata_size": "KDAEDIAG:SPECDATA.NORD",
     "runstate_str": "KDAEDIAG:RUNSTATE_STR",
+    "totaluamps": "KDAEDIAG:TOTALUAMPS",
+    "beamcurrent": "KDAEDIAG:BEAMCURRENT",
+    "rawbeamcurrent": "KDAEDIAG:RAWBEAMCURRENT",
     # --- experiment details -------------------------------------------------
     "rbnum": "ED:RBNUMBER",
     "rbnum_sp": "ED:RBNUMBER:SP",
@@ -109,6 +113,8 @@ class TimingSource(StrEnum):
     ISIS = "ISIS"
     INTERNAL_TEST_CLOCK = "INTERNAL_TEST_CLOCK"
     SMP = "SMP"
+    ISIS_FIRST_TS1 = "ISIS_FIRST_TS1"
+    ISIS_TS1_ONLY = "ISIS_TS1_ONLY"
     UNKNOWN = "UNKNOWN"
 
 
@@ -177,7 +183,7 @@ class StreamingDae:
             prepost: run pre- and post-commands [optional]
 
         Raises:
-            NotImplementedError: if delayed or paused is requested
+            NotImplementedError: if delayed is requested
         """
         self._check_prepost_supported(prepost)
         options = 1
@@ -434,10 +440,8 @@ class StreamingDae:
         """
         return typing.cast(str, self._get_pv_value(self._get_dae_pv_name("runnumber")))
 
-    # The title is run metadata sent in the run start message, so it belongs
-    # to kafka_dae_control rather than diagnostics.
     def get_title(self) -> str:
-        _unavailable(_CONTROL, "get_title")
+        _unavailable("INSTETC", "get_title")
 
     def set_title(self, title: str) -> None:
         _unavailable(_CONTROL, "set_title")
@@ -562,50 +566,69 @@ class StreamingDae:
     # counters
     # ------------------------------------------------------------------
 
-    def get_good_frames(self, period: bool = False) -> int:
+    def get_good_frames(self, period: bool = False, period_i: int = -1) -> int:
         """
         Gets the current number of good frames.
 
         Args:
             period: whether to get for the current period only [optional]
+            period_i: the period index to retrieve, defaults to the most recent element [optional]
 
         Returns:
             int: the number of good frames
         """
         if period:
-            return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("goodframesperiod")))
+            period_arr = typing.cast(
+                npt.NDArray[np.int32], self._get_pv_value(self._get_dae_pv_name("goodframesperiod"))
+            )
+            return period_arr[period_i]
         else:
             return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("goodframes")))
 
-    def get_raw_frames(self, period: bool = False) -> int:
+    def get_raw_frames(self, period: bool = False, period_i: int = -1) -> int:
         """
         Gets the current number of raw frames.
 
         Args:
             period: whether to get for the current period only [optional]
+            period_i: the period index to retrieve, defaults to the most recent element [optional]
 
         Returns:
             int: the number of raw frames
         """
         if period:
-            return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("rawframesperiod")))
+            period_arr = typing.cast(
+                npt.NDArray[np.int32], self._get_pv_value(self._get_dae_pv_name("rawframesperiod"))
+            )
+            return period_arr[period_i]
         else:
             return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("rawframes")))
 
-    def get_uamps(self, period: bool = False) -> float:
+    def get_uamps(self, period: bool = False, period_i: int = -1) -> float:
         """
         Returns the current number of micro-amp hours.
 
         Args:
             period: whether to return the micro-amp hours for the current period [optional]
+            period_i: the period index to retrieve, defaults to the most recent element [optional]
         """
         if period:
-            return typing.cast(float, self._get_pv_value(self._get_dae_pv_name("uampsperiod")))
+            period_arr = typing.cast(
+                npt.NDArray[np.int32], self._get_pv_value(self._get_dae_pv_name("uampsperiod"))
+            )
+            return period_arr[period_i]
+
         else:
             return typing.cast(float, self._get_pv_value(self._get_dae_pv_name("uamps")))
 
     def get_total_uamps(self) -> float:
-        _unavailable(_DIAGNOSTICS, "get_total_uamps")
+        """
+        Gets the total microamp hours for the current run.
+
+        Returns:
+            float: the total micro-amp hours.
+        """
+        return typing.cast(float, self._get_pv_value(self._get_dae_pv_name("totaluamps")))
 
     def get_events(self) -> int:
         """
@@ -641,7 +664,22 @@ class StreamingDae:
         return typing.cast(float, self._get_pv_value(self._get_dae_pv_name("countrate")))
 
     def get_beam_current(self) -> float:
-        _unavailable(_DIAGNOSTICS, "get_beam_current")
+        """
+        Gets the beam current.
+
+        Returns:
+            float: the current value
+        """
+        return typing.cast(float, self._get_pv_value(self._get_dae_pv_name("beamcurrent")))
+
+    def get_raw_beam_current(self) -> float:
+        """
+        Gets the raw beam current.
+
+        Returns:
+            float: the current value
+        """
+        return typing.cast(float, self._get_pv_value(self._get_dae_pv_name("rawbeamcurrent")))
 
     def get_npratio(self) -> float:
         _unavailable(_DIAGNOSTICS, "get_npratio")
@@ -881,6 +919,10 @@ class StreamingDae:
             "isis": TimingSource.ISIS,
             "internal": TimingSource.INTERNAL_TEST_CLOCK,
             "smp": TimingSource.SMP,
+            "isis (first ts1)": TimingSource.ISIS_FIRST_TS1,
+            "isis (ts1 only)": TimingSource.ISIS_TS1_ONLY,
+            # "muon cerenkov": blah
+            # "muon ms": bluh
         }
         key = source.strip().lower()
         if key not in legacy_lookup:
@@ -960,39 +1002,37 @@ class StreamingDae:
         log: bool = False,
         regime: int = 1,
     ) -> None:
-        _unavailable(_DIAGNOSTICS, "change_tcb (see set_diagnostic_binning)")
+        _removed(_DIAGNOSTICS, "change_tcb (see set_diagnostic_binning)")
 
     def change_tcb_file(self, tcb_file: str | None = None, default: bool = False) -> None:
-        _unavailable(_DIAGNOSTICS, "change_tcb_file (see set_diagnostic_binning)")
+        _removed(_DIAGNOSTICS, "change_tcb_file (see set_diagnostic_binning)")
 
     def get_tcb_settings(self, trange: int, regime: int = 1) -> dict[str, int]:
-        _unavailable(_DIAGNOSTICS, "get_tcb_settings (see get_diagnostic_binning)")
+        _removed(_DIAGNOSTICS, "get_tcb_settings (see get_diagnostic_binning)")
 
     def get_num_timechannels(self) -> int:
-        """
-        Gets the number of time channels.
-
-        Returns:
-            int: the number of time channels
-        """
-        return typing.cast(int, self._get_pv_value(self._get_dae_pv_name("numtimechannels")))
+        _removed(
+            _DIAGNOSTICS,
+            "get_num_timechannels (see diagnostic histogram time channels and"
+            "nexus histogram time channels)",
+        )
 
     # ------------------------------------------------------------------
     # change transaction model
     # ------------------------------------------------------------------
 
     def change_start(self) -> None:
-        _unavailable(_UDP_TO_KAFKA, "change_start")
+        pass  # _unavailable(_UDP_TO_KAFKA, "change_start")
 
     def change_finish(self) -> None:
-        _unavailable(_UDP_TO_KAFKA, "change_finish")
+        pass  # _unavailable(_UDP_TO_KAFKA, "change_finish")
 
     # ------------------------------------------------------------------
     # data
     # ------------------------------------------------------------------
 
     def get_spectrum(
-        self, spectrum: int, period: int = 1, dist: bool = True, use_numpy: bool = False
+        self, spectrum: int, period: int = 1, dist: bool = True, use_numpy: bool | None = None
     ) -> _GetspectrumReturn:
         """
         Gets a spectrum from the DAE via a PV.
@@ -1008,7 +1048,9 @@ class StreamingDae:
             dict: all the spectrum data
         """
 
-        def _get_spectrum(name: str, use_numpy: bool) -> list[float] | npt.NDArray[np.float64]:
+        def _get_spectrum(
+            name: str, use_numpy: bool | None
+        ) -> list[float] | npt.NDArray[np.float64]:
             return typing.cast(
                 list[float] | npt.NDArray[np.float64],
                 self._get_pv_value(
@@ -1017,21 +1059,17 @@ class StreamingDae:
                 ),
             )
 
+        # "time" holds bin edges to match GenieDAE.get_spectrum: all
+        # NUMTIMECHANNELS + 1 edges for counts, the left edges for a distribution.
+        x_data = _get_spectrum("getspectrum_xe", use_numpy)
+
         if dist:
             y_data = _get_spectrum("getspectrum_y", use_numpy)
-            y_size = typing.cast(int, self._get_pv_value(self._get_dae_pv_name("numtimechannels")))
-            y_data = y_data[:y_size]
             mode = "distribution"
-            x_size = y_size
+            x_data = x_data[: len(y_data)]
         else:
             y_data = _get_spectrum("getspectrum_yc", use_numpy)
-            y_size = typing.cast(int, self._get_pv_value(self._get_dae_pv_name("numtimechannels")))
-            y_data = y_data[:y_size]
             mode = "non-distribution"
-            x_size = y_size + 1
-
-        x_data = _get_spectrum("getspectrum_x", use_numpy)
-        x_data = x_data[:x_size]
 
         return {"time": x_data, "signal": y_data, "sum": None, "mode": mode}
 
@@ -1055,74 +1093,35 @@ class StreamingDae:
         """
         spectrum_data = self.get_spectrum(spectrum, period, False, use_numpy=True)
         time = typing.cast(npt.NDArray[np.float64] | None, spectrum_data["time"])
-        count = typing.cast(npt.NDArray[np.float64] | None, spectrum_data["signal"])
+        counts = typing.cast(npt.NDArray[np.float64] | None, spectrum_data["signal"])
 
-        if time is None or count is None:
-            return None
+        if time is None:
+            raise ValueError("Could not get time bins")
 
-        # Get index for first bin with data in (partial or not)
-        if t_min is None:
-            first_bin_included = 0
-            t_min = time[first_bin_included]
-        else:
-            if t_min < time[0]:
+        if counts is None:
+            raise ValueError("Could not get counts")
+
+        def integrate_histogram(
+            edges: npt.NDArray[np.float64],
+            counts: npt.NDArray[np.float64],
+            t_min: float | None,
+            t_max: float | None,
+        ) -> float:
+            lo = edges[0] if t_min is None else t_min
+            hi = edges[-1] if t_max is None else t_max
+
+            if lo < edges[0] or hi > edges[-1]:
                 raise ValueError(
-                    f"Argument from_time, {t_min}, is less than lowest bin time, {time[0]}."
+                    f"Range {lo}-{hi} is outside the bin edges {edges[0]}-{edges[-1]}."
                 )
-            first_bin_included = time.searchsorted(t_min, side="left")
 
-        # Get index of highest bin from which all data is included
-        if t_max is None:
-            last_complete_bin = len(time) - 1
-            t_max = time[last_complete_bin]
-        else:
-            if t_max > time[-1]:
-                raise ValueError(
-                    f"Argument to_time, {t_max}, is greater than highest bin time, {time[-1]}."
-                )
-            last_complete_bin = time.searchsorted(t_max, side="left")
+            if hi < lo:
+                raise ValueError("Time range is not valid, t_max is less than t_min.")
 
-        if not (t_max or t_min):
-            raise ValueError("t_max or t_min is None")
+            cumulative = np.concatenate(([0.0], np.cumsum(counts)))
+            return float(np.interp(hi, edges, cumulative) - np.interp(lo, edges, cumulative))
 
-        t_max = typing.cast(np.float64, t_max)
-        t_min = typing.cast(np.float64, t_min)
-
-        # Error check
-        if t_max < t_min:
-            raise ValueError("Time range is not valid, to_time is less than from_time.")
-
-        # Calculate extra counts from top bin if it is only a partial bin
-        if t_max != time[last_complete_bin]:
-            last_complete_bin -= 1
-
-            width = time[last_complete_bin + 1] - time[last_complete_bin]
-
-            partial_count_high = count[last_complete_bin]
-            partial_count_high *= (t_max - time[last_complete_bin]) / width
-
-        else:
-            partial_count_high = 0.0
-
-        # Calculate missing counts from the lowest bin that needs to be subtracted
-        # if this is a partial bin
-        if t_min != time[first_bin_included]:
-            first_bin_included -= 1
-            partial_count_low = count[first_bin_included]
-
-            width = time[first_bin_included + 1] - time[first_bin_included]
-            partial_count_low *= (t_min - time[first_bin_included]) / width
-
-        else:
-            partial_count_low = 0.0
-
-        # calculate sum from lowest bin with any counts in to hightest bin
-        # that is completely included
-        full_count = np.sum(count[first_bin_included:last_complete_bin])
-
-        # run sum of terms, note in the case that the high and low partials
-        # are in the same bin this still works
-        return full_count + partial_count_high - partial_count_low
+        return integrate_histogram(time, counts, t_min, t_max)
 
     def get_spec_integrals(self) -> npt.NDArray[np.float64]:
         _unavailable(_DIAGNOSTICS, "get_spec_integrals")
@@ -1136,13 +1135,10 @@ class StreamingDae:
             numpy int array: the spectrum data
         """
         self._set_pv_value(self._get_dae_pv_name("specdata") + ".PROC", 1, wait=True)
-        data = typing.cast(
+        return typing.cast(
             npt.NDArray[np.float64],
             self._get_pv_value(self._get_dae_pv_name("specdata"), use_numpy=True),
         )
-        spec_size = self._get_pv_value(self._get_dae_pv_name("specdata_size"))
-        assert isinstance(spec_size, (int, float))
-        return data[: int(spec_size)]
 
     # ------------------------------------------------------------------
     # simulation mode
@@ -1176,22 +1172,22 @@ class StreamingDae:
     )
 
     def update_run(self) -> None:
-        _removed("update_run", self._NO_CRPT)
+        _unavailable("update_run", self._NO_CRPT)
 
     def store_run(self) -> None:
-        _removed("store_run", self._NO_CRPT)
+        _unavailable("store_run", self._NO_CRPT)
 
     def update_store_run(self) -> None:
-        _removed("update_store_run", self._NO_CRPT)
+        _unavailable("update_store_run", self._NO_CRPT)
 
     def post_update_check(self, verbose: bool = False) -> None:
-        _removed("post_update_check", self._NO_CRPT)
+        _unavailable("post_update_check", self._NO_CRPT)
 
     def post_store_check(self, verbose: bool = False) -> None:
-        _removed("post_store_check", self._NO_CRPT)
+        _unavailable("post_store_check", self._NO_CRPT)
 
     def post_update_store_check(self, verbose: bool = False) -> None:
-        _removed("post_update_store_check", self._NO_CRPT)
+        _unavailable("post_update_store_check", self._NO_CRPT)
 
     # A snapshot of the data so far could be produced
     def snapshot_crpt(self, filename: str) -> None:
