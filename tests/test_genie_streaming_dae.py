@@ -17,12 +17,19 @@
 # pyright: reportMissingParameterType=false
 import itertools
 import unittest
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 from hamcrest import assert_that, calling, close_to, is_, raises
+from parameterized import parameterized
 
-from genie_python.genie_streaming_dae import StreamingDae, TimingSource
+from genie_python.genie_streaming_dae import (
+    _LEGACY_PERIOD_MODES,
+    PeriodType,
+    StreamingDae,
+    TimingSource,
+)
 from genie_python.utilities import dehex_and_decompress
 
 YC_RETURN = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
@@ -40,6 +47,36 @@ class TestGenieStreamingDAE(unittest.TestCase):
     def setUp(self):
         self.api = MagicMock()
         self.dae = StreamingDae(self.api, "")
+
+    def assert_reads_pv(
+        self,
+        func,
+        pv,
+        value,
+        to_string=False,
+        expected=None,
+        func_kwargs: dict[str, Any] | None = None,
+        use_numpy=None,
+    ):
+        self.api.get_pv_value = MagicMock(return_value=value)
+
+        result = func(**(func_kwargs or {}))
+
+        self.assertEqual(result, value if expected is None else expected)
+        self.api.get_pv_value.assert_called_once_with(pv, to_string, use_numpy=use_numpy)
+
+    def assert_sets_pv(self, func, pv, value, wait, set_val=None):
+        self.api.set_pv_value = MagicMock()
+
+        if set_val:
+            func(set_val)
+        else:
+            func()
+
+        self.api.set_pv_value.assert_called_once_with(pv, value, wait)
+
+    def set_run_state(self, new_runstate):
+        self.dae.api.get_pv_value = MagicMock(return_value=new_runstate)
 
     @patch.dict("genie_python.genie_streaming_dae.DAE_PVS_LOOKUP", {"period_rbv": "DAE:PERIOD:RBV"})
     def test_GIVEN_lower_case_DAE_name_WHEN_get_dae_pv_name_THEN_get_correct_pv_name(self):
@@ -307,14 +344,136 @@ class TestGenieStreamingDAE(unittest.TestCase):
         data = self.dae.get_spec_data()
         self.assertTrue((data == SPECDATA).all())
 
+    def test_WHEN_recover_run_THEN_recover_pv_set(self):
+        self.assert_sets_pv(self.dae.recover_run, "KDAECTRL:RECOVERRUN", 1, True)
 
-class TestGenieStreamingDAERunStateTransitions(unittest.TestCase):
-    def setUp(self):
-        self.api = MagicMock()
-        self.dae = StreamingDae(self.api, "")
+    def test_WHEN_get_run_state_THEN_reads_runstate_pv_as_string(self):
+        self.assert_reads_pv(
+            self.dae.get_run_state, "KDAEDIAG:RUNSTATE_STR", "SETUP", to_string=True
+        )
 
-    def set_run_state(self, new_runstate):
-        self.dae.api.get_pv_value = MagicMock(return_value=new_runstate)
+    def test_WHEN_is_hardware_running_THEN_reads_hwrunning_pv(self):
+        self.assert_reads_pv(self.dae.is_hardware_running, "KDAECTRL:HWRUNNING", True)
+
+    def test_WHEN_get_run_number_THEN_reads_runnumber_pv(self):
+        self.assert_reads_pv(self.dae.get_run_number, "KDAECTRL:RUNNUMBER", "00012345")
+
+    def test_WHEN_get_rb_number_THEN_reads_rbnum_pv(self):
+        self.assert_reads_pv(self.dae.get_rb_number, "ED:RBNUMBER", "1920001")
+
+    def test_WHEN_set_rb_number_THEN_rbnum_sp_pv_set(self):
+        self.assert_sets_pv(
+            lambda: self.dae.set_rb_number("1920001"), "ED:RBNUMBER:SP", "1920001", False
+        )
+
+    def test_WHEN_get_starttime_THEN_reads_starttime_pv(self):
+        self.assert_reads_pv(
+            self.dae.get_starttime, "KDAEDIAG:START_TIME", "Thu 17-Dec-2026 10:00:00"
+        )
+
+    def test_WHEN_get_run_duration_THEN_reads_runduration_pv(self):
+        self.assert_reads_pv(self.dae.get_run_duration, "KDAEDIAG:RUNDURATION", 120)
+
+    def test_WHEN_get_good_frames_THEN_reads_goodframes_pv(self):
+        self.assert_reads_pv(self.dae.get_good_frames, "KDAEDIAG:GOODFRAMES", 100)
+
+    def test_WHEN_get_good_frames_for_period_THEN_reads_period_goodframes_pv(self):
+        self.assert_reads_pv(
+            self.dae.get_good_frames,
+            "KDAEDIAG:GOODFRAMES_PD",
+            np.array([100, 200]),
+            expected=100,
+            func_kwargs={"period": True, "period_i": 0},
+            use_numpy=True,
+        )
+
+    def test_WHEN_get_raw_frames_THEN_reads_rawframes_pv(self):
+        self.assert_reads_pv(self.dae.get_raw_frames, "KDAEDIAG:RAWFRAMES", 200)
+
+    def test_WHEN_get_raw_frames_for_period_THEN_reads_period_rawframes_pv(self):
+        self.assert_reads_pv(
+            self.dae.get_raw_frames,
+            "KDAEDIAG:RAWFRAMES_PD",
+            [200, 300],
+            use_numpy=True,
+            expected=200,
+            func_kwargs={"period": True, "period_i": 0},
+        )
+
+    def test_WHEN_get_uamps_THEN_reads_uamps_pv(self):
+        self.assert_reads_pv(self.dae.get_uamps, "KDAEDIAG:GOODUAH", 1.5)
+
+    def test_WHEN_get_uamps_for_period_THEN_reads_period_uamps_pv(self):
+        self.assert_reads_pv(
+            self.dae.get_uamps,
+            "KDAEDIAG:GOODUAH_PD",
+            [1.5, 2.5],
+            use_numpy=True,
+            expected=2.5,
+            func_kwargs={"period": True, "period_i": 1},
+        )
+
+    def test_WHEN_get_total_uamps_THEN_reads_totaluamps_pv(self):
+        self.assert_reads_pv(self.dae.get_total_uamps, "KDAEDIAG:TOTALUAMPS", 2.5)
+
+    def test_WHEN_get_events_THEN_reads_events_pv(self):
+        self.assert_reads_pv(self.dae.get_events, "KDAEDIAG:EVENTS", 1000)
+
+    def test_WHEN_get_mevents_THEN_reads_mevents_pv(self):
+        self.assert_reads_pv(self.dae.get_mevents, "KDAEDIAG:MEVENTS", 0.001)
+
+    def test_WHEN_get_countrate_THEN_reads_countrate_pv(self):
+        self.assert_reads_pv(self.dae.get_countrate, "KDAEDIAG:COUNTRATE", 3.0)
+
+    def test_WHEN_get_beam_current_THEN_reads_beamcurrent_pv(self):
+        self.assert_reads_pv(self.dae.get_beam_current, "KDAEDIAG:BEAMCURRENT", 150.0)
+
+    def test_WHEN_get_raw_beam_current_THEN_reads_rawbeamcurrent_pv(self):
+        self.assert_reads_pv(self.dae.get_raw_beam_current, "KDAEDIAG:RAWBEAMCURRENT", 151.0)
+
+    def test_WHEN_get_period_THEN_reads_period_pv(self):
+        self.assert_reads_pv(self.dae.get_period, "KDAECTRL:PERIOD", 1)
+
+    def test_WHEN_get_num_periods_THEN_reads_numperiods_pv(self):
+        self.assert_reads_pv(self.dae.get_num_periods, "KDAECTRL:NUMPERIODS", 4)
+
+    @parameterized.expand([p.value for p in PeriodType])
+    def test_WHEN_get_period_type_THEN_reads_periodtype_pv(self, value):
+        self.assert_reads_pv(self.dae.get_period_type, "KDAECTRL:PERIODTYPE", value, to_string=True)
+
+    @parameterized.expand([p.value for p in PeriodType if p != PeriodType.UNKNOWN])
+    def test_WHEN_set_period_mode_THEN_periodtype_sp_pv_set(self, value):
+        self.assert_sets_pv(
+            self.dae.set_period_mode, "KDAECTRL:PERIODTYPE:SP", value, True, set_val=value
+        )
+
+    @parameterized.expand(list(_LEGACY_PERIOD_MODES.items()))
+    def test_WHEN_set_legacy_period_mode_THEN_periodtype_sp_pv_set(self, value, expected):
+        self.assert_sets_pv(
+            self.dae.set_period_mode, "KDAECTRL:PERIODTYPE:SP", expected.value, True, set_val=value
+        )
+
+    def test_WHEN_set_unknown_period_mode_THEN_raise_error(self):
+        with self.assertRaises(ValueError):
+            self.dae.set_period_mode("UNKNOWN")
+
+    @unittest.skip(
+        "Differs: GenieDAE returns the raw DAETIMINGSOURCE value. StreamingDae reads it as a "
+        "string and converts it to a TimingSource enum, raising ValueError for unknown names."
+    )
+    def test_WHEN_get_timing_source_THEN_reads_timingsource_pv(self):
+        pass
+
+    def test_WHEN_set_timing_source_THEN_timingsource_sp_pv_set(self):
+        self.assert_sets_pv(
+            lambda: self.dae.set_timing_source(TimingSource.ISIS),
+            "KDAECTRL:DAETIMINGSOURCE:SP",
+            "ISIS",
+            True,
+        )
+
+    def test_WHEN_get_num_spectra_THEN_reads_numspectra_pv(self):
+        self.assert_reads_pv(self.dae.get_num_spectra, "KDAEDIAG:NUMSPECTRA", 10)
 
     def test_GIVEN_in_setup_state_WHEN_begin_run_called_THEN_no_exception_thrown(self):
         self.set_run_state("SETUP")
@@ -324,31 +483,31 @@ class TestGenieStreamingDAERunStateTransitions(unittest.TestCase):
     def test_GIVEN_in_setup_state_WHEN_abort_run_called_THEN_exception_thrown(self):
         self.set_run_state("SETUP")
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):
             self.dae.abort_run()
 
     def test_GIVEN_in_setup_state_WHEN_end_run_called_THEN_exception_thrown(self):
         self.set_run_state("SETUP")
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):
             self.dae.end_run()
 
     def test_GIVEN_in_setup_state_WHEN_pause_run_called_THEN__exception_thrown(self):
         self.set_run_state("SETUP")
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):
             self.dae.pause_run()
 
     def test_GIVEN_in_setup_state_WHEN_resume_run_called_THEN_exception_thrown(self):
         self.set_run_state("SETUP")
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):
             self.dae.resume_run()
 
     def test_GIVEN_in_running_state_WHEN_begin_run_called_THEN_exception_thrown(self):
         self.set_run_state("RUNNING")
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):
             self.dae.begin_run()
 
     def test_GIVEN_in_running_state_WHEN_abort_run_called_THEN_no_exception_thrown(self):
@@ -369,13 +528,13 @@ class TestGenieStreamingDAERunStateTransitions(unittest.TestCase):
     def test_GIVEN_in_running_state_WHEN_resume_run_called_THEN_exception_thrown(self):
         self.set_run_state("RUNNING")
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):
             self.dae.resume_run()
 
     def test_GIVEN_in_paused_state_WHEN_begin_run_called_THEN_exception_thrown(self):
         self.set_run_state("PAUSED")
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):
             self.dae.begin_run()
 
     def test_GIVEN_in_paused_state_WHEN_abort_run_called_THEN_no_exception_thrown(self):
@@ -391,7 +550,7 @@ class TestGenieStreamingDAERunStateTransitions(unittest.TestCase):
     def test_GIVEN_in_paused_state_WHEN_pause_run_called_THEN_exception_thrown(self):
         self.set_run_state("PAUSED")
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):
             self.dae.pause_run()
 
     def test_GIVEN_in_ending_state_WHEN_end_run_called_THEN_no_exception_thrown(self):
