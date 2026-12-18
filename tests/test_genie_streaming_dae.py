@@ -454,8 +454,7 @@ class TestGenieStreamingDAE(unittest.TestCase):
         )
 
     def test_WHEN_set_unknown_period_mode_THEN_raise_error(self):
-        with self.assertRaises(ValueError):
-            self.dae.set_period_mode("UNKNOWN")
+        self.assertRaises(ValueError, self.dae.set_period_mode, "UNKNOWN")
 
     def test_WHEN_get_timing_source_THEN_reads_timingsource_pv(self):
         self.assert_reads_pv(
@@ -474,9 +473,7 @@ class TestGenieStreamingDAE(unittest.TestCase):
     def test_WHEN_set_bad_timing_source_THEN_timingsource_sp_pv_set(self, value):
         self.api.set_pv_value = MagicMock()
 
-        with self.assertRaises(ValueError):
-            self.dae.set_timing_source(value)
-
+        self.assertRaises(ValueError, self.dae.set_timing_source, value)
         self.api.set_pv_value.assert_not_called()
 
     def test_WHEN_get_num_spectra_THEN_reads_numspectra_pv(self):
@@ -489,88 +486,64 @@ class TestGenieStreamingDAE(unittest.TestCase):
 
     def test_GIVEN_in_setup_state_WHEN_abort_run_called_THEN_exception_thrown(self):
         self.set_run_state("SETUP")
-
-        with self.assertRaises(ValueError):
-            self.dae.abort_run()
+        self.assertRaises(ValueError, self.dae.abort_run)
 
     def test_GIVEN_in_setup_state_WHEN_end_run_called_THEN_exception_thrown(self):
         self.set_run_state("SETUP")
-
-        with self.assertRaises(ValueError):
-            self.dae.end_run()
+        self.assertRaises(ValueError, self.dae.end_run)
 
     def test_GIVEN_in_setup_state_WHEN_pause_run_called_THEN__exception_thrown(self):
         self.set_run_state("SETUP")
-
-        with self.assertRaises(ValueError):
-            self.dae.pause_run()
+        self.assertRaises(ValueError, self.dae.pause_run)
 
     def test_GIVEN_in_setup_state_WHEN_resume_run_called_THEN_exception_thrown(self):
         self.set_run_state("SETUP")
-
-        with self.assertRaises(ValueError):
-            self.dae.resume_run()
+        self.assertRaises(ValueError, self.dae.resume_run)
 
     def test_GIVEN_in_running_state_WHEN_begin_run_called_THEN_exception_thrown(self):
         self.set_run_state("RUNNING")
-
-        with self.assertRaises(ValueError):
-            self.dae.begin_run()
+        self.assertRaises(ValueError, self.dae.begin_run)
 
     def test_GIVEN_in_running_state_WHEN_abort_run_called_THEN_no_exception_thrown(self):
         self.set_run_state("RUNNING")
-
         self.dae.abort_run()
 
     def test_GIVEN_in_running_state_WHEN_end_run_called_THEN_no_exception_thrown(self):
         self.set_run_state("RUNNING")
-
         self.dae.end_run()
 
     def test_GIVEN_in_running_state_WHEN_pause_run_called_THEN_no_exception_thrown(self):
         self.set_run_state("RUNNING")
-
         self.dae.pause_run()
 
     def test_GIVEN_in_running_state_WHEN_resume_run_called_THEN_exception_thrown(self):
         self.set_run_state("RUNNING")
-
-        with self.assertRaises(ValueError):
-            self.dae.resume_run()
+        self.assertRaises(ValueError, self.dae.resume_run)
 
     def test_GIVEN_in_paused_state_WHEN_begin_run_called_THEN_exception_thrown(self):
         self.set_run_state("PAUSED")
-
-        with self.assertRaises(ValueError):
-            self.dae.begin_run()
+        self.assertRaises(ValueError, self.dae.begin_run)
 
     def test_GIVEN_in_paused_state_WHEN_abort_run_called_THEN_no_exception_thrown(self):
         self.set_run_state("PAUSED")
-
         self.dae.abort_run()
 
     def test_GIVEN_in_paused_state_WHEN_end_run_called_THEN_no_exception_thrown(self):
         self.set_run_state("PAUSED")
-
         self.dae.end_run()
 
     def test_GIVEN_in_paused_state_WHEN_pause_run_called_THEN_exception_thrown(self):
         self.set_run_state("PAUSED")
-
-        with self.assertRaises(ValueError):
-            self.dae.pause_run()
+        self.assertRaises(ValueError, self.dae.pause_run)
 
     def test_GIVEN_in_ending_state_WHEN_end_run_called_THEN_no_exception_thrown(self):
         self.set_run_state("ENDING")
-
         self.dae.end_run()
 
     def test_GIVEN_in_pausing_state_WHEN_pause_run_called_THEN_no_exception_thrown(self):
         self.set_run_state("PAUSING")
-
         self.dae.pause_run()
 
     def test_GIVEN_in_paused_state_WHEN_resume_run_called_THEN_no_exception_thrown(self):
         self.set_run_state("PAUSED")
-
         self.dae.resume_run()
