@@ -65,13 +65,10 @@ class TestGenieStreamingDAE(unittest.TestCase):
         self.assertEqual(result, value if expected is None else expected)
         self.api.get_pv_value.assert_called_once_with(pv, to_string, use_numpy=use_numpy)
 
-    def assert_sets_pv(self, func, pv, value, wait, set_val=None):
+    def assert_sets_pv(self, func, pv, value, wait, func_kwargs: dict[str, Any] | None = None):
         self.api.set_pv_value = MagicMock()
 
-        if set_val:
-            func(set_val)
-        else:
-            func()
+        func(**(func_kwargs or {}))
 
         self.api.set_pv_value.assert_called_once_with(pv, value, wait)
 
@@ -117,36 +114,6 @@ class TestGenieStreamingDAE(unittest.TestCase):
         self.dae.api.get_pv_alarm = MagicMock(return_value="INVALID")
 
         self.assertRaises(IOError, self.dae.set_period, -1)
-
-    def test_GIVEN_in_test_clock_AND_not_in_simulation_mode_WHEN_begin_run_THEN_user_is_warned(
-        self,
-    ):
-        self.dae.api.get_pv_value = MagicMock(return_value="SETUP")
-        self.dae.get_timing_source = MagicMock(return_value=TimingSource.INTERNAL_TEST_CLOCK)
-        sim_mock_warning = MagicMock()
-        clock_mock_warning = MagicMock()
-        self.dae.test_clock_warning = clock_mock_warning
-        self.dae.simulation_mode_warning = sim_mock_warning
-
-        self.dae.begin_run()
-
-        sim_mock_warning.assert_not_called()
-        clock_mock_warning.assert_called_once()
-
-    def test_GIVEN_not_in_test_clock_not_in_simulation_mode_WHEN_begin_run_THEN_user_is_warned(
-        self,
-    ):
-        self.dae.api.get_pv_value = MagicMock(return_value="SETUP")
-        self.dae.get_timing_source = MagicMock(return_value=TimingSource.ISIS)
-        sim_mock_warning = MagicMock()
-        clock_mock_warning = MagicMock()
-        self.dae.test_clock_warning = clock_mock_warning
-        self.dae.simulation_mode_warning = sim_mock_warning
-
-        self.dae.begin_run()
-
-        sim_mock_warning.assert_not_called()
-        clock_mock_warning.assert_not_called()
 
     def get_y_or_yc_pv_value(self, pv, _, use_numpy=False):
         if pv.endswith(":XE"):
@@ -444,13 +411,17 @@ class TestGenieStreamingDAE(unittest.TestCase):
     @parameterized.expand([p.value for p in PeriodType if p != PeriodType.UNKNOWN])
     def test_WHEN_set_period_mode_THEN_periodtype_sp_pv_set(self, value):
         self.assert_sets_pv(
-            self.dae.set_period_mode, "KDAECTRL:PERIODTYPE:SP", value, True, set_val=value
+            self.dae.set_period_mode, "KDAECTRL:PERIODTYPE:SP", value, True, {"mode": value}
         )
 
     @parameterized.expand(list(_LEGACY_PERIOD_MODES.items()))
     def test_WHEN_set_legacy_period_mode_THEN_periodtype_sp_pv_set(self, value, expected):
         self.assert_sets_pv(
-            self.dae.set_period_mode, "KDAECTRL:PERIODTYPE:SP", expected.value, True, set_val=value
+            self.dae.set_period_mode,
+            "KDAECTRL:PERIODTYPE:SP",
+            expected.value,
+            True,
+            {"mode": value},
         )
 
     def test_WHEN_set_unknown_period_mode_THEN_raise_error(self):
@@ -547,3 +518,96 @@ class TestGenieStreamingDAE(unittest.TestCase):
     def test_GIVEN_in_paused_state_WHEN_resume_run_called_THEN_no_exception_thrown(self):
         self.set_run_state("PAUSED")
         self.dae.resume_run()
+
+    @patch(
+        "genie_python.genie_cachannel_wrapper.CaChannelWrapper.add_monitor"
+    )  # TODO change to wrapper
+    def test_GIVEN_in_test_clock_AND_not_in_simulation_mode_WHEN_begin_run_THEN_user_is_warned(
+        self, mock_monitor: MagicMock
+    ):
+        mock_monitor.return_value = None
+        self.dae.api.get_pv_value = MagicMock(return_value="SETUP")
+        self.dae.get_simulation_mode = MagicMock(return_value=False)
+        self.dae.get_timing_source = MagicMock(return_value="INTERNAL_TEST_CLOCK")
+        sim_mock_warning = MagicMock()
+        clock_mock_warning = MagicMock()
+        self.dae.test_clock_warning = clock_mock_warning
+        self.dae.simulation_mode_warning = sim_mock_warning
+
+        self.dae.begin_run()
+
+        sim_mock_warning.assert_not_called()
+        clock_mock_warning.assert_called_once()
+
+    # @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper.add_monitor")
+    # def test_GIVEN_simulation_mode_AND_not_test_clock_WHEN_begin_run_THEN_user_is_warned(
+    #         self, mock_monitor: MagicMock
+    # ):
+    #     mock_monitor.return_value = None
+    #     self.dae.api.get_pv_value = MagicMock(return_value="SETUP")
+    #     self.dae.get_simulation_mode = MagicMock(return_value=True)
+    #     self.dae.get_timing_source = MagicMock(return_value="isis")
+    #     sim_mock_warning = MagicMock()
+    #     clock_mock_warning = MagicMock()
+    #     self.dae.test_clock_warning = clock_mock_warning
+    #     self.dae.simulation_mode_warning = sim_mock_warning
+    #
+    #     self.dae.begin_run()
+    #
+    #     sim_mock_warning.assert_called_once()
+    #     clock_mock_warning.assert_not_called()
+
+    # @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper.add_monitor")
+    # def test_GIVEN_simulation_mode_AND_test_clock_WHEN_begin_run_THEN_user_is_warned(
+    #         self, mock_monitor: MagicMock
+    # ):
+    #     mock_monitor.return_value = None
+    #     self.dae.api.get_pv_value = MagicMock(return_value="SETUP")
+    #     self.dae.get_simulation_mode = MagicMock(return_value=True)
+    #     self.dae.get_timing_source = MagicMock(return_value="Internal Test Clock")
+    #     sim_mock_warning = MagicMock()
+    #     clock_mock_warning = MagicMock()
+    #     self.dae.test_clock_warning = clock_mock_warning
+    #     self.dae.simulation_mode_warning = sim_mock_warning
+    #
+    #     self.dae.begin_run()
+    #
+    #     sim_mock_warning.assert_called_once()
+    #     clock_mock_warning.assert_not_called()
+
+    # test needed for quiet = true path
+
+    @patch(
+        "genie_python.genie_cachannel_wrapper.CaChannelWrapper.add_monitor"
+    )  # TODO change to wrapper
+    def test_GIVEN_not_in_test_clock_not_in_simulation_mode_WHEN_begin_run_THEN_user_is_not_warned(
+        self, mock_monitor: MagicMock
+    ):
+        mock_monitor.return_value = None
+        self.dae.api.get_pv_value = MagicMock(return_value="SETUP")
+        self.dae.get_simulation_mode = MagicMock(return_value=False)
+        self.dae.get_timing_source = MagicMock(return_value="isis")
+        sim_mock_warning = MagicMock()
+        clock_mock_warning = MagicMock()
+        self.dae.test_clock_warning = clock_mock_warning
+        self.dae.simulation_mode_warning = sim_mock_warning
+
+        self.dae.begin_run()
+
+        sim_mock_warning.assert_not_called()
+        clock_mock_warning.assert_not_called()
+
+    def test_GIVEN_begin_run_called_with_paused_THEN_sets_paused_start(self):
+        self.set_run_state("SETUP")
+        self.dae.get_timing_source = MagicMock(return_value=TimingSource.ISIS)
+
+        self.assert_sets_pv(self.dae.begin_run, "KDAECTRL:BEGINRUNEX", 2, True, {"paused": True})
+
+    def test_GIVEN_begin_run_called_with_period_THEN_sets_period(self):
+        self.set_run_state("SETUP")
+        self.dae.get_timing_source = MagicMock(return_value=TimingSource.ISIS)
+
+        self.dae.set_period = MagicMock()
+
+        self.dae.begin_run(period=5)
+        self.dae.set_period.assert_called_once_with(5)

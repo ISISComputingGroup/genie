@@ -478,7 +478,7 @@ class TestGenieDAE(unittest.TestCase):
         clock_mock_warning.assert_not_called()
 
     @patch("genie_python.genie_cachannel_wrapper.CaChannelWrapper.add_monitor")
-    def test_GIVEN_not_in_test_clock_not_in_simulation_mode_WHEN_begin_run_THEN_user_is_warned(
+    def test_GIVEN_not_in_test_clock_not_in_simulation_mode_WHEN_begin_run_THEN_user_is_not_warned(
         self, mock_monitor: MagicMock
     ):
         mock_monitor.return_value = None
