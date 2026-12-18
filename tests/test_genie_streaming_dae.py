@@ -458,7 +458,9 @@ class TestGenieStreamingDAE(unittest.TestCase):
             self.dae.set_period_mode("UNKNOWN")
 
     def test_WHEN_get_timing_source_THEN_reads_timingsource_pv(self):
-        self.assert_reads_pv(self.dae.get_timing_source, "KDAECTRL:DAETIMINGSOURCE", "ISIS", to_string=True)
+        self.assert_reads_pv(
+            self.dae.get_timing_source, "KDAECTRL:DAETIMINGSOURCE", "ISIS", to_string=True
+        )
 
     def test_WHEN_set_timing_source_THEN_timingsource_sp_pv_set(self):
         self.assert_sets_pv(
