@@ -904,6 +904,7 @@ class StreamingDae:
         source = TimingSource(source)
         if source == TimingSource.UNKNOWN:
             raise ValueError("UNKNOWN is a readback-only timing source and cannot be set")
+
         self._set_pv_value(self._get_dae_pv_name("timingsource_sp"), str(source), wait=True)
 
     def change_sync(self, source: str) -> None:

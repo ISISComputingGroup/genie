@@ -457,12 +457,8 @@ class TestGenieStreamingDAE(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.dae.set_period_mode("UNKNOWN")
 
-    @unittest.skip(
-        "Differs: GenieDAE returns the raw DAETIMINGSOURCE value. StreamingDae reads it as a "
-        "string and converts it to a TimingSource enum, raising ValueError for unknown names."
-    )
     def test_WHEN_get_timing_source_THEN_reads_timingsource_pv(self):
-        pass
+        self.assert_reads_pv(self.dae.get_timing_source, "KDAECTRL:DAETIMINGSOURCE", "ISIS", to_string=True)
 
     def test_WHEN_set_timing_source_THEN_timingsource_sp_pv_set(self):
         self.assert_sets_pv(
@@ -471,6 +467,15 @@ class TestGenieStreamingDAE(unittest.TestCase):
             "ISIS",
             True,
         )
+
+    @parameterized.expand([TimingSource.UNKNOWN, "blah"])
+    def test_WHEN_set_bad_timing_source_THEN_timingsource_sp_pv_set(self, value):
+        self.api.set_pv_value = MagicMock()
+
+        with self.assertRaises(ValueError):
+            self.dae.set_timing_source(value)
+
+        self.api.set_pv_value.assert_not_called()
 
     def test_WHEN_get_num_spectra_THEN_reads_numspectra_pv(self):
         self.assert_reads_pv(self.dae.get_num_spectra, "KDAEDIAG:NUMSPECTRA", 10)
